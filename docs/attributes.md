@@ -1,6 +1,6 @@
 # Attributes and their writers
 
-Gazette hands Base resolved page and presentation facts. Base writes those facts and its own interaction state onto the elements that use them. A world reads these attributes for presentation and supplies the documented template choices; it does not become another writer of shared state. Semantic HTML such as `aria-current`, `checked`, `open` and `hidden` remains the accessible account, not a decorative data attribute.
+Gazette hands Base resolved page and presentation facts. Base writes those facts and its own interaction state onto the elements that use them. A world reads these attributes for presentation and supplies the documented template choices; it does not become another writer of shared state. Semantic HTML such as `aria-current`, `checked`, `open` and `hidden` carries each state for assistive technology, and a decorative data attribute never replaces it.
 
 ## Base-written attributes
 
@@ -249,7 +249,7 @@ These are read by Base but are not part of its writer inventory. Keep their owni
 
 ## Unbuilt attributes are not a current contract
 
-`data-world` has a style reader for a future world enclave but no current writer. `data-context`, `data-lifecycle`, `data-prominence`, `data-near`, `data-side` and `data-process-state` have no current writer either; the other six names are absent from Base’s runtime sources. They are not available component features. Future enclave previews and world motifs need their own implementation before these names enter the writer table. Do not add them to content to make an effect appear.
+`data-world` has a style reader for a future world enclave, and nothing writes it yet. Nothing writes `data-context`, `data-lifecycle`, `data-prominence`, `data-near`, `data-side` or `data-process-state` either, and those six names appear nowhere in Base’s runtime sources. None of these seven names is an available component feature. Future enclave previews and world motifs need their own implementation before these names enter the writer table. Do not add them to content to make an effect appear.
 
 ## Check a change
 

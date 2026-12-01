@@ -1,6 +1,6 @@
 # Check publication journeys
 
-The journey runner is a browser route check: it walks pages a Gazette preview already serves and checks that their controls and navigation work, with Base’s pinned Playwright browser. A journey here means that scripted walk. It is a different thing from the journeys an author declares in Gazette content, which are ordered reading sequences, and the command keeps its name until it is renamed. It checks controls and navigation in the actual rendered document. It does not start a preview server, rewrite responses, use a personal browser profile or change system settings.
+The journey runner is a browser route check: it walks pages a Gazette preview already serves and checks that their controls and navigation work, with Base’s pinned Playwright browser. A journey here means that scripted walk through the rendered document. It shares only its name with the journeys an author declares in Gazette content, which are ordered reading sequences; the command keeps the name for now. The runner does not start a preview server, rewrite responses, use a personal browser profile or change system settings.
 
 From this repository, install the existing package dependencies and the pinned headless browser:
 
@@ -48,7 +48,7 @@ Every page receives its own semantic, shell and applicable control checks. When 
 | Process and views | Every process step and radio-selected view, panel visibility and media |
 | Search | Native corpus identity, date and same-day timestamp ordering, undated results, author refinement, query/result/Back state, empty results and pagination reset |
 
-A route’s optional `figures` array names local calculator containers whose select options, radio/checkbox controls, range endpoints and ordinary buttons should be operated. These controls must have no external effects. Their output is recorded; that does not verify the scientific or business model. Keep those numerical assertions with the owning content or world’s tests. Unknown controls remain explicitly unexercised rather than being clicked indiscriminately.
+A route’s optional `figures` array names local calculator containers whose select options, radio/checkbox controls, range endpoints and ordinary buttons should be operated. These controls must have no external effects. The runner operates these controls and records their output. Whether the scientific or business model behind a figure is right is for the owning content’s or world’s tests, so keep numerical assertions there. Controls the runner does not recognise are left alone and listed as unexercised.
 
 Optional `queries` contain `{ "text": "query", "first": "expected URL", "includes": ["expected URL"] }`. Expected ranking comes from the workspace’s reviewed examples; no query, site or score is hardcoded in Base. Omit `first` or `includes` when no such claim is intended.
 
@@ -78,11 +78,11 @@ The print suite observes browser print-media emulation, not native print paginat
 
 Use the existing [capture command](../README.md#shared-verification-entrypoint) for Pale’s traversal, text visibility and geometry checks, with accepted reference images where available. To invoke Pale’s capture directly after the journey run, supply both `--capture-tool /path/to/capture.mjs` and `--capture-profile /path/to/profile.json`. Base passes its pinned Playwright module to that tool; it does not maintain another layout scanner. Without those options, the report identifies the separate layout gate as unrun.
 
-Inspect failure captures and the resulting pages. Automated checks do not approve composition, motion timing, crops or copy. A successful cell establishes only its recorded operations.
+Inspect failure captures and the resulting pages. Automated checks do not approve composition, motion timing, crops or copy, and a successful cell covers only the operations it recorded.
 
 ## Bounds and evidence
 
-The default overall budget is 30 minutes; each suite/cell has a two-minute maximum. `--budget-ms`, `--timeout-ms`, `--offset` and `--limit` make a bounded run explicit. The complete selected plan remains in `report.json`; unfinished and omitted cells are `unrun`, never borrowed from an earlier candidate. Any failed, incomplete or unrun selected cell returns nonzero. Every completed case is also appended immediately to `cases.jsonl`; the summary is refreshed periodically and at normal completion.
+The default overall budget is 30 minutes; each suite/cell has a two-minute maximum. `--budget-ms`, `--timeout-ms`, `--offset` and `--limit` make a bounded run explicit. The complete selected plan remains in `report.json`; unfinished and omitted cells are `unrun` and never take a result from an earlier run. Any failed, incomplete or unrun selected cell returns nonzero. Every completed case is also appended immediately to `cases.jsonl`; the summary is refreshed periodically and at normal completion.
 
 Browsers run one context at a time. A deadline closes only the owned context. Requests are limited to HTTP GET/HEAD on the manifest’s route origins and optional `allowedOrigins`; external actions remain blocked and listed. A loading capture distinguishes pending, cancelled, failed and completed requests. The runner never submits forms or gives publication approval.
 

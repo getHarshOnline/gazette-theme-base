@@ -27,6 +27,6 @@ Gazette hands Base content and selected presentation resources. The material wor
 | Island | A browser script that enhances one server-rendered component, such as a film, a deck or a folder card, and owns only that component's position and state. The page reads in full without it; `data-island-state` reports `still`, `preparing` or `drawn` on scene wrappers |
 | Enclave | A region of one world's page drawn with another world's tokens while the page's physics and colour mode stay its own. `design-tokens` can build the stylesheets and Base has a style reader for `data-world`, but no theme selects an enclave and nothing writes the attribute yet |
 
-A world's `WORLD.md` makes these terms concrete in its own work. Token values and a material name alone do not establish that the intended treatment is drawn; inspect the rendered page.
+A world's `WORLD.md` makes these terms concrete in its own work. Token values and a material name say what is intended; inspect the rendered page to see whether it is drawn.
 
 [Back to Base](../README.md).

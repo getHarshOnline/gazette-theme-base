@@ -6,7 +6,7 @@ Gazette hands Base the selected entries, their order and their resolved destinat
 
 Generated listings keep their authored introduction with the single title and each supplied entry description. The theme uses compiled destinations without duplicating a catalogue.
 
-`page-opening` keeps one authored heading and its complete introductory context together. Its default is a compact, left-aligned stack; explicit `layout = "paired"` supports a meaningful title/context register. Worlds may bind the pair's tracks, gap and title scale through expression parameters, without copying its spacing and phone flow. A qualification that governs the choices belongs inside this entrance. The selector or catalogue follows as its own complete group.
+`page-opening` keeps one authored heading and its complete introductory context together. Its default is a compact, left-aligned stack; explicit `layout = "paired"` sets the title beside its context when that pairing carries meaning. Worlds may bind the pair's tracks, gap and title scale through expression parameters, without copying its spacing and phone flow. A qualification that governs the choices belongs inside this entrance. The selector or catalogue follows as its own complete group.
 
 Generated directories use the same compact recipe through `partials/title-group.html`; their heading and description come from native metadata, with no duplicate authored introduction. A compact entrance does not force its card field to full width. A world's complete directory may retain a separate title column beside its entries; the heading and premise stay together inside that column.
 
@@ -28,9 +28,9 @@ A product's Mentions view uses the ordinary reading list with its supplied scope
 
 Without enhancement every entry reads in sequence. `module:preview-tabs` joins native radio choices to a shared picture frame, expands the selected premise and coordinates the image fade and settling. Mouse movement explores; keyboard focus and focused destination links retain their selection. Native Back restoration reconciles exposure without moving entries. Base owns the join, phone sequence, instant reduced motion and complete print form; worlds supply type and material.
 
-One decorative measured contour supplies the selected tab/frame silhouette; its backplate remains behind pictures, with an optional contour above. Every row and frame can schedule a batched remeasure during interrupted changes. Compact flow retains its real gap as two separate shapes. Without clipping or observer support, the unenhanced presentation remains.
+One decorative contour, measured from the layout, draws the outline of the selected tab and its frame; its backplate sits behind the pictures, and an optional contour can sit above them. Any row or frame can ask for a batched remeasure when a change is interrupted. In the compact layout, tab and frame keep their real gap and are drawn as two separate shapes. Without clipping or observer support, the unenhanced presentation remains.
 
-Missing or failed images retire the enhancement and expose every canonical account rather than retaining an empty frame. Mount returns teardown, restoring attributes and releasing listeners, observers and pending work.
+If an image is missing or fails to load, the enhancement is removed and every entry shows in full, so no empty frame is left. Mount returns teardown, restoring attributes and releasing listeners, observers and pending work.
 
 Collection directories use `partials/collection-directory.html`: native listing entries become folder links inside the same `macros/decks.html` carousel used by testimonials. The directory retains native pagination above and below the deck. World templates delegate to this one partial; they do not define a second grid or card controller. `fixtures/reading.py --collection-scale-check` checks native nine-entry pages and exact continuation order.
 
@@ -38,7 +38,7 @@ Collection directories use `partials/collection-directory.html`: native listing 
 
 Collection and journey detail pages keep a centered return trail above their title and distinct introductory description, followed by prose, then the shared folder deck. The footer's Services destination does not select an additional commercial closing. Children retain the engine’s supplied order, including authored documentation groups; journey steps retain a semantic ordered list in their declared reading order. Both use the same controls and complete folder-card anatomy. The workspace supplies each deck's interface labels through `base:collection-*` chrome regions; the Base does not invent publication-specific copy.
 
-An empty, top-level `container-contents` component places that same deck within a collection or journey's authored account—for example, before its FAQ. Gazette supplies the resolved children, order and documentation groups to the component; authors supply no repeated titles or addresses. Without a slot, the frame keeps its default closing deck. With one, both HTML and Markdown place the contents there once. Empty containers leave no empty deck, and unavailable journey destinations remain unlinked.
+An empty, top-level `container-contents` component places that same deck within a collection or journey's authored account, for example before its FAQ. Gazette supplies the resolved children, order and documentation groups to the component; authors supply no repeated titles or addresses. Without a slot, the frame keeps its default closing deck. With one, both HTML and Markdown place the contents there once. Empty containers leave no empty deck, and unavailable journey destinations remain unlinked.
 
 ## Attributed accounts and destination decks
 
@@ -58,7 +58,7 @@ These cards carry their native title, description and destination without testim
 
 `directory-context` carries an optional meaningful introduction or availability qualification. A catalogue does not repeat its navigation label as a body H1 or hide that heading for assistive technology. The shared `product-listing.html` omits the generated title group; native page title, description and JSON-LD remain intact. Empty heading-only contexts are removed from Content. `destination-set` groups authored `destination` accounts and their real links; the flexible layout fills the field for one, two or three peers without requiring an item count. Use `destination-catalogue` with `destination-catalogue-entry` when those same cards form an ordered catalogue. Gazette projects the linked headings into an `ItemList`, and the cards keep their layout.
 
-Product catalogues place a related `destination-set` between their main catalogue and FAQ. Each owner authors the relevant questions and resolved ecosystem links in Content; the same destination and action components render them in every world. The template invents neither related claims nor site-specific cards. An omitted declaration is a content-composition gap, not a separate card recipe.
+Product catalogues place a related `destination-set` between their main catalogue and FAQ. Each owner authors the relevant questions and resolved ecosystem links in Content; the same destination and action components render them in every world. Related claims and cards come only from what the owner declares in Content; where a set is missing, declare it there instead of writing a separate card recipe.
 
 Each `catalogue-entry` starts with one linked heading. Gazette uses that heading and its resolved destination to describe the entry in the catalogue's ordered `ItemList`. Supporting links stay in the card's copy.
 

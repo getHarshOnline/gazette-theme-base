@@ -22,13 +22,13 @@ An exact keyword selection keeps its own context and URL parameter, separate fro
 
 Search keeps one results-count and pagination row above its depth carousel. Chronological article listings put their sort and page navigation together above their cards.
 
-The page controller uses the captured public browser SDK. The command-search trigger stays hidden without JavaScript; the full-page catalogue remains readable. Acquisition failure preserves the existing reading paths.
+The page controller uses the captured public browser SDK. Without JavaScript, the command-search trigger stays hidden and the full-page catalogue remains readable. Acquisition failure preserves the existing reading paths.
 
 Full-page result navigation retains the exact result, disclosure state and viewport offset on the source history entry; Back restores it after the native corpus renders, unless newer input intervenes.
 
 The command-search fallback separately saves its raw query and native result identity. A reconstructed Back/Forward visit reopens that dialog with its context when native focus has not already recovered it and no newer input has intervened. Pointer and Enter preserve the same selection, including a retained browser document. A missing result is never replaced by its former ranking position.
 
-Closing returns to the visible invoker, or the compact Menu when that trigger is no longer visible. The shared return owner consumes its bounded marker once and retains other history state; result navigation still uses the compiler serving URL. See the retained SDK's [provenance and licences](../scripts/vendor/gazette-search/README.md).
+Closing returns to the visible invoker, or the compact Menu when that trigger is no longer visible. The shell consumes its bounded return marker once and leaves other history state alone; result links still go to the URL the compiler serves. See where the vendored SDK comes from, and its licences, in [its README](../scripts/vendor/gazette-search/README.md).
 
 ## Interrupting a carousel
 

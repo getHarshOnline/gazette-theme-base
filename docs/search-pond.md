@@ -47,7 +47,7 @@ The host reads `--layout-search-pond-cell`, `--motion-search-pond-pace`, `--moti
 
 ## Check a change
 
-`npm run test:pond` runs both pond suites. [`search-pond.test.mjs`](../fixtures/search-pond.test.mjs) checks the empty slot, the tokens handed to an engine and the host's loop. Both also run with Base's whole suite in `npm test`. [`pond-browser.test.mjs`](../fixtures/pond-browser.test.mjs) opens the field in Chromium. Without an engine it checks that nothing is drawn or scheduled. With [a stand-in engine](../fixtures/pond-engine-fixture.mjs) it checks that the host makes no requests beyond its page, stops its loop when paused, unseen or destroyed, and paints one still with reduced motion.
+`npm run test:pond` runs the two pond suites, and both also run with Base's whole suite in `npm test`. [`search-pond.test.mjs`](../fixtures/search-pond.test.mjs) checks the empty slot, the tokens handed to an engine and the host's loop. [`pond-browser.test.mjs`](../fixtures/pond-browser.test.mjs) opens the field in Chromium. Without an engine it checks that nothing is drawn or scheduled. With [a stand-in engine](../fixtures/pond-engine-fixture.mjs) it checks that the host makes no requests beyond its page, stops its loop when paused, unseen or destroyed, and paints one still with reduced motion.
 
 To capture a workspace's engine per world, run:
 

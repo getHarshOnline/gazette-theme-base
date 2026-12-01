@@ -1,12 +1,12 @@
 # gazette-theme-base
 
-Base gives Gazette publications their shared behavior: navigation, reading, Search, controls and the lifecycles of films and other scenes. World themes inherit that behavior and supply type, material, geometry, light and rhythm. Gazette supplies resolved content and destinations; the composing workspace chooses the packages, assets and copy; `design-tokens` supplies the values.
+Base gives Gazette publications the same navigation, reading tools, Search and controls, including how films and scenes load, play and release browser resources. World themes build on that behaviour and supply type, material, geometry, light and rhythm. Gazette supplies the resolved content and destinations. The workspace selects the theme packages, assets and copy, and `design-tokens` supplies the shared values.
 
-A repair to shared behavior belongs here so the same action keeps the same meaning in every world. Existing accepted compositions remain the reference while that implementation changes. This is a development package: the fixtures cover specific behavior, and crossing previews and further capability tenants remain unfinished.
+Fix shared behaviour here so the same action keeps its meaning in every world. Check a fix against the accepted compositions. The fixtures exercise individual behaviours. Link previews for crossings between publications and support for additional capability integrations are still in development.
 
 ## Why the parts are shared
 
-**Present supplied meaning.** A collection, an ordered journey, a chronological list and related reading can share a visual recipe without becoming the same relationship. Base uses the engine's facts and the owner's words. Missing identity, testimony, rights, media or service availability stays missing; a component creates none of them.
+**Present the meaning the page supplies.** A collection, an ordered journey, a chronological list and related reading can share a visual treatment. Base keeps their relationships distinct and uses the facts from Gazette and the words from each owner. A component cannot fill in missing identity, testimony, rights, media or service availability.
 
 **Keep one frame.** Navigation and tools retain their place across page families. Compact menus return focus and preserve the reading position. A short page can fill the viewport without making the ending overlap a long one. The frame does not turn every page into an article.
 
@@ -14,15 +14,15 @@ A repair to shared behavior belongs here so the same action keeps the same meani
 
 **Respect ordinary navigation.** A link keeps its exact destination. A mark shows known destination identity; it does not choose the route or invent a relationship. The browser owns history and scroll recovery. Base may restore the exact link or Search context left behind, yielding to new input.
 
-**Choose a component by the relationship.** Independent capabilities, ordered steps, comparisons, questions and attributed accounts need different forms. They share controls and type roles, not invented meaning. Original accessible nodes remain the complete account when enhancement is absent.
+**Choose a component by the relationship.** Independent capabilities, ordered steps, comparisons, questions and attributed accounts need different forms. They share controls and type roles, not invented meaning. Without enhancement, the original accessible markup carries the full content.
 
-**Add motion to a complete page.** The world supplies the scene and meaningful timing. Base supplies decoding, interruption, focus, visibility, preference, print and disposal behavior. A complete still or storyboard remains usable when movement is unavailable; a fixture proving transport does not prove visual continuity or device performance.
+**Add motion to a complete page.** The world supplies the scene and meaningful timing. Base supplies decoding, interruption, focus, visibility, preference, print and disposal behaviour. A complete still or storyboard remains usable when movement is unavailable; a fixture proving transport does not prove visual continuity or device performance.
 
 **Keep dependencies explicit.** Values come from the token producer, required resources from the package manifest and optional integrations from configured inputs. A generated token capture supports a fixture; it is not another design source. Selection assistance sends nothing until activation, and an external provider link promises no sign-in detection or successful prefill.
 
 ## Shared parts and world choices
 
-Change a shared part at its source, then check its consumers against the accepted composition. A repair does not reopen unrelated accepted decisions. When a page is too quiet, give it more presence within its Peak; do not add another restriction.
+Change a shared part at its source, then check its consumers against the accepted composition. A repair does not reopen unrelated accepted decisions. When a page is too quiet, give it more presence within its Peak, the most expression its world allows a region; do not add another restriction.
 
 | Shared part | Defined once in Base | What a world changes |
 | --- | --- | --- |
@@ -40,7 +40,7 @@ Change a shared part at its source, then check its consumers against the accepte
 | Prose and figure spacing | [Prose flow](styles/physics.scss) and [reading](styles/_reading.scss) | `--prose-space` and `--prose-heading-space` exist. Planned `--prose-figure-interval` and `--prose-caption-gap` will preserve today's defaults and let only the worlds already using figure tokens opt into them. The framed figure sheet also needs a named shared choice; it remains world styling today. |
 | Reading focus, index rows, Notes and primary actions | [Focus](styles/_focus.scss), [reading](styles/_reading.scss) and [controls](styles/_controls.scss) | Planned `--focus-glow`, `--index-row`, `--notes-open-ink`, `--notes-rule`, a section-heading gap and a primary-lift token will replace repeated styles without changing the accepted defaults. Those controls are not available yet. |
 
-Planned controls describe the shared repair to make, not settings a world can already use. Keep an existing accepted treatment until its shared replacement has been checked; do not copy that treatment into another world as a new implementation.
+A planned control in the table names a shared repair Base has yet to make, so no world can set it. Keep an existing accepted treatment until its shared replacement has been checked, and do not copy that treatment into another world as a new implementation.
 
 ## Find the behavior
 
@@ -84,11 +84,11 @@ npm run capture -- --tool /path/to/pale/tools/design-verification/capture.mjs --
 
 The reference manifest supplies the actual page URLs; publication names and addresses belong to the workspace. All profile widths, light/dark and full/reduced motion run by default, with web and compact touch contexts. The command uses Base's declared Playwright even when called from another directory. Pale scrolls through lazy content and fails text that never becomes visible. Native animations keep running. Remaining options pass to Pale, so a deliberately narrower run remains identifiable in its records.
 
-For an explicit viewport image, pass `--viewport`; it still traverses the page before returning to the top, but records only that viewport. Long full-page touch captures currently fail Chromium’s pointer-emulation check. Use `--contexts web` for the full-page matrix and `--contexts mobile --widths phone --viewport` for a separately labelled touch viewport run. That run does not establish full-page touch appearance.
+For an explicit viewport image, pass `--viewport`; it still traverses the page before returning to the top, but records only that viewport. Long full-page touch captures currently fail Chromium’s pointer-emulation check. Use `--contexts web` for the full-page matrix and `--contexts mobile --widths phone --viewport` for a separately labelled touch viewport run. That run covers only the phone viewport.
 
-Open the generated `comparison.html` and inspect the reference and current image for each page at native scale. Missing reference cells, missing images, earlier measurement failures and current failures remain visible; a comparison never supplies new acceptance for those gaps. A fresh output directory is required, and a failed or skipped capture keeps its nonzero exit status.
+Open the generated `comparison.html` and inspect the reference and current image for each page at native scale. Missing reference cells, missing images, earlier measurement failures and current failures stay visible in the comparison, and a comparison never supplies new acceptance for those gaps. A fresh output directory is required, and a failed or skipped capture keeps its nonzero exit status.
 
-To walk served pages and check their controls and navigation (a browser route check; it has no relation to the journeys an author declares in Gazette content, which are ordered reading sequences), run `npm run journeys -- --manifest /path/to/journeys.json --out /path/to/new-run`. The [journey guide](docs/journeys.md) describes the complete route matrix, shared interaction checks, optional fallback/loading suites and explicit incomplete coverage.
+To walk served pages and check their controls and navigation, run `npm run journeys -- --manifest /path/to/journeys.json --out /path/to/new-run`. The [journey guide](docs/journeys.md) describes the complete route matrix, shared interaction checks, optional fallback/loading suites and explicit incomplete coverage, and how this browser walk differs from the reading journeys an author declares in Gazette content.
 
 For the Search pond, `npm run pond -- --out /path/to/run --engine /path/to/pond-engine.mjs` captures a workspace's engine per world, with stills that repeat exactly between runs. The [pond guide](docs/search-pond.md) explains the engine contract, tokens and capture options.
 

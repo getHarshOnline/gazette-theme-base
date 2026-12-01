@@ -52,7 +52,7 @@ Capture stops after document load, loaded fonts, complete visible images and a s
 
 Request states are `completed`, `redirected`, `pending`, `cancelled` and `failed`. A cancelled request is neither a successful download nor necessarily an application defect: inspect its initiator and the page’s lifecycle. HTTP error responses and uncancelled network failures remain failures even if the page’s main text appeared. The recorder bounds each page to 1,000 request records, 128 paint candidates and 100 page exceptions; hitting a limit marks the capture incomplete.
 
-The command returns nonzero for a capture that did not settle, lost records, encountered a page exception, an HTTP error or an uncancelled network failure. Pending optional requests and cancellations stay visible without automatically failing a settled capture. A successful exit establishes only those checks, not a performance target, visual acceptance or publication readiness.
+The command returns nonzero for a capture that did not settle, lost records, encountered a page exception, an HTTP error or an uncancelled network failure. Pending optional requests and cancellations stay visible without automatically failing a settled capture. A successful exit means those checks passed; it does not mean the page met a performance target, has visual acceptance or is ready to publish.
 
 ## Compare a change without changing the question
 

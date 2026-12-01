@@ -4,7 +4,7 @@ Shared physics for all Gazette themes. Behaviour defined here is identical in ev
 
 ## Shared parts and world choices
 
-Change a shared part at its source, then check its consumers against the accepted composition. Base's consumers are the six world themes, each used by one publication: Chronicle for getHarsh, Carrier for RawThoughts, Lattice for Causality, Folio for Post-AGI Economics, Nocturne for Sleepwalker and Chassis for DAO Studio. A change to a shared part reaches all six, so check each one's accepted pages, and a change to `design-tokens` reaches those six and Base's neutral fixture. A repair does not reopen unrelated accepted decisions. When a page is too quiet, give it more presence within its Peak; do not add another restriction.
+Change a shared part at its source, then check its consumers against the accepted composition. Base's consumers are the six world themes, each used by one publication: Chronicle for getHarsh, Carrier for RawThoughts, Lattice for Causality, Folio for Post-AGI Economics, Nocturne for Sleepwalker and Chassis for DAO Studio. A change to a shared part reaches all six, so check each one's accepted pages, and a change to `design-tokens` reaches those six and Base's neutral fixture. A repair does not reopen unrelated accepted decisions. When a page is too quiet, give it more presence within its Peak, the most expression its world allows a region; do not add another restriction.
 
 | Shared part | Defined once in Base | What a world changes |
 | --- | --- | --- |
@@ -22,13 +22,14 @@ Change a shared part at its source, then check its consumers against the accepte
 | Prose and figure spacing | [Prose flow](styles/physics.scss) and [reading](styles/_reading.scss) | `--prose-space` and `--prose-heading-space` exist. Planned `--prose-figure-interval` and `--prose-caption-gap` will preserve today's defaults and let only the worlds already using figure tokens opt into them. The framed figure sheet also needs a named shared choice; it remains world styling today. |
 | Reading focus, index rows, Notes and primary actions | [Focus](styles/_focus.scss), [reading](styles/_reading.scss) and [controls](styles/_controls.scss) | Planned `--focus-glow`, `--index-row`, `--notes-open-ink`, `--notes-rule`, a section-heading gap and a primary-lift token will replace repeated styles without changing the accepted defaults. Those controls are not available yet. |
 
-Planned controls describe the shared repair to make, not settings a world can already use. Keep an existing accepted treatment until its shared replacement has been checked; do not copy that treatment into another world as a new implementation.
+A planned control in the table names a shared repair Base has yet to make, so no world can set it. Keep an existing accepted treatment until its shared replacement has been checked, and do not copy that treatment into another world as a new implementation.
 
 ## Before changing anything
 
 - **Start from the neutral fixture.** For a page, component or shell change, read the fixture and the contract below. Open Pale’s [design guidance](https://github.com/getHarshOnline/pale/blob/main/packages/design/INDEX.md) for the method that fits the change, and its [independent review](https://github.com/getHarshOnline/pale/blob/main/packages/design/independent.md) for critique. The owner decides whether to accept the result.
 - **Use the engine contract.** Open Gazette’s `docs/` for the build under review and read `theme-reference.md` and `tera.md`. Each world’s repository owns its `WORLD.md` brief.
 - **Read values from design-tokens.** Follow that repository’s build and capture instructions. Base declares the captured `dist/css/base.css` for its neutral binding. Only the base-alone fixture uses that copy. World packages supply their own captured outputs.
+- **Write for the caller.** Follow Pale’s [clear writing guide](https://github.com/getHarshOnline/pale/blob/main/packages/publication/clear-writing.md) for comments, help and errors.
 - **Check the result.** Follow the [shared verification entrypoint](README.md#shared-verification-entrypoint) for the neutral Gazette fixtures and `npm run capture` against the workspace’s accepted pages. Keep the reference manifest in its owning workspace; compare every Base, world or token change with those captures, including running transitions. Pale Design supplies the source and browser checks. Render with `theme:base` as the root and use fictional content. Open the actual page to inspect the layout and interaction.
 - **Design rationale:** the [README](README.md) and the pages under `docs/` explain current choices. Update a lasting decision in place; routine repairs and checks belong to Git and review evidence. Approval retains its owner's scope and source.
 

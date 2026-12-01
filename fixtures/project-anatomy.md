@@ -18,7 +18,7 @@ This neutral specimen separates an intended use from the work available today.
 ::::project-summary {}
 ## A question with its limits
 
-The illustrative comparison helps a reader identify an open decision. It does not establish a real outcome.
+The illustrative comparison helps a reader see which decision is open. It does not establish a real outcome.
 ::::
 
 ::::project-links {}

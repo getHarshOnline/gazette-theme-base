@@ -1,6 +1,6 @@
 # Start a world
 
-Gazette hands Base an explicitly composed theme package and resolved resources. A world adds its own expression through that dependency; it does not bundle another copy of Base's behavior.
+A world is a theme built on Base: it supplies a publication's type, material, geometry, light and rhythm. Gazette hands Base an explicitly composed theme package and resolved resources. The world adds its own expression through its dependency on Base and carries no copy of Base's behavior.
 
 ## Begin with the world
 
@@ -18,7 +18,7 @@ Use the [shared-part controls](../README.md#shared-parts-and-world-choices). Whe
 
 Declare required and optional resources in the manifest. A scene adapter can import Base's film, frame or portrait module and supply source geometry, timing and resources. It must also keep the complete still or storyboard. Do not infer resource locations from a private checkout or publication name.
 
-The current toolchain still needs explicit stylesheet inputs, font declarations and external resource bindings. A new-world skeleton, dependency-based stylesheet imports and direct token-release consumption remain unfinished; this manual does not promise those shortcuts.
+The toolchain needs explicit stylesheet inputs, font declarations and external resource bindings. A new-world skeleton, dependency-based stylesheet imports and direct use of a token release are unfinished.
 
 ## Check the binding
 
@@ -39,12 +39,12 @@ For a fixture supporting world composition, pass `--theme /path/to/world`. If th
 ]
 ```
 
-Each target must be declared by the world manifest and resolve to a regular file inside its source root. Keep actual instance bindings outside this shared repository. A reading fixture checks the composed reading pages; it does not qualify unused scene modules. When the world declares a Home share-card recipe, the reading fixture enables the recipe's resources and supplies a neutral link-preview image, so the render needs no browser; the card itself is not checked.
+Each target must be declared by the world manifest and resolve to a regular file inside its source root. Keep actual instance bindings outside this shared repository. A reading fixture checks the composed reading pages and leaves unused scene modules unchecked. When the world declares a Home share-card recipe, the reading fixture enables the recipe's resources and supplies a neutral link-preview image, so the render needs no browser; the card itself is not checked.
 
 Base's fixtures name no world. Keep a world's own expectations in that world's `fixtures/` and run Base's reading fixture from there. Where the world's templates select another footer for a canonical landing, pass `--footer-treatment PATTERN=TREATMENT` (`product`, `product-listing` or `services`; `quiet` or `colophon`). Where the world adds its own pages, run the reading fixture with `--keep`, add the pages to the retained `content/` directory, render its `workspace.toml` again and check the result. Remove the retained directory afterwards.
 
-`fixtures/documentation.py` checks grouped and nested guides, an Article-family documentation child, a standalone guide without an outline, and the boundaries with ordinary articles, Home and a selected product entrance. It needs a Gazette build supporting authored collection navigation. Use `--preview-port PORT --keep` to retain locally addressed output for browser inspection. The fixture does not start a listener or establish reading quality by itself.
+`fixtures/documentation.py` checks grouped and nested guides, an Article-family documentation child, a standalone guide without an outline, and the boundaries with ordinary articles, Home and a selected product entrance. It needs a Gazette build supporting authored collection navigation. Use `--preview-port PORT --keep` to retain locally addressed output for browser inspection. The fixture starts no listener and does not establish reading quality by itself.
 
-Open the page and exercise the affected widths, modes, controls and preferences. Inspect the motion as well as the still; a copied stylesheet or passing source check cannot establish the accepted transition. Check every affected world when changing a shared recipe. A browser capture, a device test, a source fixture and a publication approval establish different things; state which one was obtained.
+Open the page and exercise the affected widths, modes, controls and preferences. Watch the motion as well as the still: a copied stylesheet or a passing source check cannot establish whether the transition matches the accepted one. Check every affected world when changing a shared recipe. A browser capture, a device test, a source fixture and a publication approval each establish something different, so say which one you have.
 
 [Back to Base](../README.md).
