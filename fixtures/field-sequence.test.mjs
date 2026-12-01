@@ -153,6 +153,16 @@ test('native final action cannot receive focus while it is visually absent',()=>
   }finally{e.restore();}
 });
 
+test('note links stay inactive until their note starts to appear',()=>{
+  const e=environment();try{const dispose=e.mount();const note=e.notes[0];
+    assert.equal(note.style.opacity,'0');assert.equal(note.inert,true);
+    e.tick();e.tick(1000);
+    assert.ok(Number(note.style.opacity)>0);assert.equal(note.inert,false);
+    document.documentElement.dataset.motion='reduce';document.dispatchEvent(new Event('motion-preference'));
+    assert.equal(note.inert,false);dispose();
+  }finally{e.restore();}
+});
+
 test('resize preserves an occupied section without pulling the reader back from the footer',()=>{
   const e=environment({hash:'#part-2'});try{const dispose=e.mount();innerHeight=800;window.dispatchEvent(new Event('resize'));assert.equal(scrollY,2.05*800*1.85);
     scrollY=20000;window.dispatchEvent(new Event('scroll'));innerHeight=700;window.dispatchEvent(new Event('resize'));assert.equal(scrollY,20000);dispose();

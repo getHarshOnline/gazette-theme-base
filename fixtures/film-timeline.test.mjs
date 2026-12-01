@@ -76,7 +76,7 @@ test('a distant scroll target stays resident without losing the current frame or
 
 // A neutral DOM/lifecycle harness exercises the actual module, not a second controller.
 // It deliberately does not claim browser geometry or visual validation.
-function environment({hash='',defer=false,overflow=false,authoredTitle=false,tokens={},imageSize=[10,10],frameCount=3,portraitFrames=frameCount}={}) {
+function environment({hash='',defer=false,overflow=false,authoredTitle=false,tokens={},imageSize=[10,10],frameCount=3,portraitFrames=frameCount,compact=false,connection,failed=[]}={}) {
   const originals=new Map(), rafs=new Map(), bitmaps=[], requests=[], deferred=[],drawnURLs=[],paintOperations=[],contextOptions=[],resizeObservers=[];
   let serial=0, closes=0, draws=0;
   const install=(key,value)=>{originals.set(key,Object.getOwnPropertyDescriptor(globalThis,key));Object.defineProperty(globalThis,key,{value,writable:true,configurable:true});};
@@ -132,13 +132,14 @@ function environment({hash='',defer=false,overflow=false,authoredTitle=false,tok
     if(variant==='portrait'&&portraitFrames===null)continue;
     const frameData = Array.from(
       {length: variant === 'portrait' ? portraitFrames : frameCount},
-      (_, i) => `https://example.test/${variant}/${i}`,
+      (_, i) => `https://example.test/${variant}/${compact?`f${i}.webp`:i}`,
     );
     story.queries[`script[data-cinematic-frames="${variant}"]`] = [
-      {textContent: JSON.stringify(frameData)},
+      {textContent: JSON.stringify(frameData),hasAttribute:name=>compact&&name==='data-cinematic-compact'},
     ];
   }
   const doc=new TrackedTarget();doc.documentElement={dataset:{motion:'allow'}};doc.body=new Node();doc.activeElement=null;doc.hidden=false;
+  doc.baseURI='https://example.test/';
   doc.querySelector=selector=>selector==='.frame__header'?masthead:null;
   doc.getElementById=id=>[main,heading,...beats,...cards].filter(Boolean).find(e=>e.id===id)??null;
   doc.createElement=tag=>{const node=new Node();node.tagName=tag.toUpperCase();if(tag==='canvas')node.getContext=(_kind,options)=>{contextOptions.push(options);return{
@@ -148,13 +149,14 @@ function environment({hash='',defer=false,overflow=false,authoredTitle=false,tok
   const win=new TrackedTarget();win.scrollTo=({top})=>{globalThis.scrollY=top;};
   const media=new TrackedTarget();media.matches=false;
   install('window',win);install('document',doc);install('innerWidth',800);install('innerHeight',600);install('scrollY',0);install('devicePixelRatio',1);
+  if(connection)install('navigator',{connection});
   install('location',{origin:'https://example.test',pathname:'/',search:'',hash});install('history',{state:null,replaceState(state){this.state=state;},pushState(state,_title,value){this.state=state;location.hash=value;}});
   install('matchMedia',()=>media);
   install('getComputedStyle',node=>({overflowY:node.overflowY??'visible',overflowX:'visible',getPropertyValue(name){return ({'--film-minimum-rate':1,'--film-catchup-rate':3,'--film-step-limit':'50ms','--film-line-gain':1.25,'--film-line-stagger':.12,'--film-line-blur':14,'--film-line-lift':18,'--film-persistence':.28,'--film-navigation-duration':'1000ms','--film-navigation-easing':'linear(0, 0.5, 1)',...tokens})[name];}}));
   install('requestAnimationFrame',fn=>{rafs.set(++serial,fn);return serial;});install('cancelAnimationFrame',id=>rafs.delete(id));
   Object.assign(window, { requestAnimationFrame, cancelAnimationFrame });
   install('ResizeObserver',class{constructor(callback){this.callback=callback;resizeObservers.push(this);}observe(){}disconnect(){this.disconnected=true;}});
-  install('fetch',async url=>{requests.push(url);return{ok:true,blob:async()=>url};});
+  install('fetch',async url=>{requests.push(url);return{ok:!failed.includes(url),blob:async()=>url};});
   install('createImageBitmap',async url=>{
     const bitmap={width:imageSize[0],height:imageSize[1],url,close(){if(this.closed)throw new Error('double close');this.closed=true;closes++;}};bitmaps.push(bitmap);
     if(defer)await new Promise(resolve=>deferred.push({url,resolve}));return bitmap;
@@ -171,6 +173,42 @@ function environment({hash='',defer=false,overflow=false,authoredTitle=false,tok
     restore(){for(const [key,descriptor]of originals)descriptor?Object.defineProperty(globalThis,key,descriptor):delete globalThis[key];}
   };
 }
+
+test('compact frames serve slow links, Data Saver and narrow viewports before speed is known',async()=>{
+  const cases=[[{downlink:4},false,true],[{saveData:true,downlink:10},false,true],
+    [{downlink:10},true,true],[{downlink:10},false,false],[{downlink:0},false,false],[{},true,true],[{},false,false]];
+  for(const [connection,narrow,compact] of cases){
+    const env=environment({compact:true,connection});
+    let dispose;
+    try{
+      if(narrow){innerWidth=390;innerHeight=844;}
+      dispose=mountCinematicFilm({element:env.stage,film:env.film});
+      await env.drain();
+      const suffix=compact?'.compact.avif':'.webp';
+      assert.ok(env.requests.length>0);
+      assert.ok(env.requests.every(url=>url.endsWith(suffix)));
+      assert.equal(env.drawnURLs[0],`https://example.test/${narrow?'portrait':'landscape'}/f0${suffix}`);
+      document.documentElement.dataset.motion='reduce';
+      const before=env.requests.length;
+      document.dispatchEvent(new Event('motion-preference'));
+      await env.drain();
+      assert.equal(env.requests.length,before);
+    }finally{dispose?.();env.restore();}
+  }
+});
+
+test('a missing compact asset falls back to the original sequence for that reading session',async()=>{
+  const compact='https://example.test/landscape/f0.compact.avif';
+  const env=environment({compact:true,connection:{downlink:4},failed:[compact]});
+  let dispose;
+  try{
+    dispose=mountCinematicFilm({element:env.stage,film:env.film});
+    await env.drain();
+    assert.equal(env.requests[0],compact);
+    assert.ok(env.requests.slice(1).every(url=>url.endsWith('.webp')));
+    assert.equal(env.drawnURLs[0],'https://example.test/landscape/f0.webp');
+  }finally{dispose?.();env.restore();}
+});
 
 test('cold fragment survives enhancement; nested cards remain accessible before final headline',async()=>{
   const env=environment({hash:'#beat-1'});
@@ -961,6 +999,197 @@ test('departure rejects malformed windows and remains absent for callers that do
  }finally{env.restore();}
 });
 
+test('ordinary scrolling follows the playhead and a direct seek requests its exact frame', async () => {
+  const env = environment({ defer: true, frameCount: 31 });
+  const url = index => `https://example.test/landscape/${index}`;
+  let dispose;
+  try {
+    dispose = mountCinematicFilm({ element: env.stage, film: env.film });
+    await env.drain();
+    env.resolve(url(0));
+    await env.drain();
+    assert.deepEqual(env.requests, [url(0), url(1)]);
+
+    for (const [position, now] of [[1200, 10], [1500, 11], [1060, 12]]) {
+      scrollY = position;
+      window.dispatchEvent(new Event('scroll'));
+      env.tick(now);
+      await env.drain();
+    }
+    assert.deepEqual(env.requests, [url(0), url(1)], 'moving scroll positions must not compete with the current decode');
+
+    location.hash = '#beat-2';
+    window.dispatchEvent(new Event('hashchange'));
+    env.tick(20);
+    await env.drain();
+    assert.ok(env.requests.includes(url(30)));
+    env.resolve(url(30));
+    await env.drain();
+    assert.equal(env.drawnURLs.at(-1), url(30));
+  } finally {
+    dispose?.();
+    env.resolve();
+    await env.drain();
+    env.restore();
+  }
+});
+
+test('a slow request can advance scrolling once and an explicit seek supersedes it', async () => {
+  const env = environment({ defer: true, frameCount: 31 });
+  const url = index => `https://example.test/landscape/${index}`;
+  const signals = new Map();
+  const request = fetch;
+  let dispose;
+  try {
+    globalThis.fetch = (address, options) => {
+      signals.set(address, options.signal);
+      return request(address, options);
+    };
+    dispose = mountCinematicFilm({ element: env.stage, film: env.film });
+    await env.drain();
+    env.resolve(url(0));
+    await env.drain();
+
+    scrollY = 1300;
+    window.dispatchEvent(new Event('scroll'));
+    env.tick(20);
+    env.tick(70);
+    await env.drain();
+    assert.equal(signals.get(url(1)).aborted, false);
+    assert.ok(signals.has(url(3)), 'the current request gets the other slot');
+    assert.equal([...signals.values()].filter(signal => !signal.aborted).length, 3, 'includes completed frame zero');
+    env.resolve(url(1));
+    await env.drain();
+    assert.equal(env.drawnURLs.at(-1), url(1));
+    assert.equal(env.paintOperations.at(-1).alpha, 1, 'a late bridge frame may leave the next window immediately');
+
+    location.hash = '#beat-2';
+    window.dispatchEvent(new Event('hashchange'));
+    env.tick(90);
+    await env.drain();
+    assert.equal(signals.get(url(3)).aborted, true);
+    env.resolve(url(30));
+    await env.drain();
+    assert.equal(env.drawnURLs.at(-1), url(30));
+  } finally {
+    dispose?.();
+    env.resolve();
+    await env.drain();
+    env.restore();
+  }
+});
+
+test('decoding an upcoming frame leaves the already visible canvas alone', async () => {
+  const env = environment({ defer: true, frameCount: 9 });
+  const url = index => `https://example.test/landscape/${index}`;
+  let dispose;
+  try {
+    dispose = mountCinematicFilm({ element: env.stage, film: env.film });
+    await env.drain();
+    env.resolve(url(0));
+    await env.drain();
+    assert.deepEqual(env.drawnURLs, [url(0)]);
+    env.resolve(url(1));
+    await env.drain();
+    assert.deepEqual(env.drawnURLs, [url(0)], 'nearby decode will be painted when the playhead moves');
+  } finally {
+    dispose?.();
+    env.resolve();
+    await env.drain();
+    env.restore();
+  }
+});
+
+test('an authored transparent hold advances without redrawing the same picture', async () => {
+  const env = environment({ frameCount: 9 });
+  const url = index => `https://example.test/landscape/${index}`;
+  let dispose;
+  try {
+    const frameData = env.story.querySelector('script[data-cinematic-frames="landscape"]');
+    const frames = JSON.parse(frameData.textContent);
+    frames[4] = frames[0];
+    frameData.textContent = JSON.stringify(frames);
+    env.film.transparent = true;
+    dispose = mountCinematicFilm({ element: env.stage, film: env.film });
+    await env.drain();
+    location.hash = '#beat-1';
+    window.dispatchEvent(new Event('hashchange'));
+    env.tick(10);
+    await env.drain();
+    assert.equal(scrollY, 900);
+    assert.deepEqual(env.drawnURLs, [url(0)]);
+
+    location.hash = '#beat-2';
+    window.dispatchEvent(new Event('hashchange'));
+    env.tick(20);
+    await env.drain();
+    assert.equal(env.drawnURLs.at(-1), url(8));
+  } finally {
+    dispose?.();
+    env.restore();
+  }
+});
+
+test('an adjacent opaque frame completes its blend and then stops painting', async () => {
+  const env = environment({ frameCount: 3 });
+  const adjacent = 'https://example.test/landscape/1';
+  let dispose;
+  try {
+    dispose = mountCinematicFilm({ element: env.stage, film: env.film });
+    await env.drain();
+    scrollY = 900;
+    window.dispatchEvent(new Event('scroll'));
+    for (let now = 50; now <= 1000; now += 50) {
+      env.tick(now);
+      await env.drain();
+    }
+    assert.deepEqual(env.paintOperations.filter(operation => operation.url === adjacent)
+      .map(operation => operation.alpha), [0.72, 1]);
+    assert.equal(env.rafs.size, 0);
+
+    window.dispatchEvent(new Event('scroll'));
+    env.tick(1050);
+    await env.drain();
+    assert.equal(env.drawnURLs.filter(url => url === adjacent).length, 2);
+  } finally {
+    dispose?.();
+    env.restore();
+  }
+});
+
+test('departure waits for its picture without scheduling a hidden blend', async () => {
+  const env = environment({ defer: true, frameCount: 9 });
+  const source = index => `https://example.test/landscape/${index}`;
+  Object.assign(env.film, { departureAt: 0.7, decodedByteLimit: 3600 });
+  let dispose;
+  try {
+    dispose = mountCinematicFilm({ element: env.stage, film: env.film });
+    await env.drain();
+    env.resolve(source(0));
+    await env.drain();
+    scrollY = 322;
+    window.dispatchEvent(new Event('scroll'));
+    env.tick(50);
+    for (let now = 100; now <= 1000; now += 50) env.tick(now);
+    await env.drain();
+    env.resolve(source(1));
+    await env.drain();
+    assert.equal(env.paintOperations.at(-1).alpha, 0.72);
+
+    scrollY = 1980;
+    window.dispatchEvent(new Event('scroll'));
+    env.tick(1050);
+    await env.drain();
+    assert.equal(env.stage.children[0].style.visibility, 'hidden');
+    assert.equal(env.rafs.size, 0);
+  } finally {
+    dispose?.();
+    env.resolve();
+    await env.drain();
+    env.restore();
+  }
+});
+
 test('obsolete decode cannot evict the current frame or backstep a completed forward seek',async()=>{
  const env=environment({defer:true,frameCount:9});
  const url=index=>`https://example.test/landscape/${index}`;
@@ -1126,6 +1355,29 @@ test('native media box contains a portrait without cropping its payload',async()
  }finally{env.restore();}
 });
 
+test('a high-density canvas uses the declared source detail and keeps the fitted crop', async () => {
+  for (const [fit, canvasSize, drawRect] of [
+    ['cover', [960, 720], [-120, 0, 1200, 720]],
+    ['contain', [1200, 900], [0, 90, 1200, 720]],
+  ]) {
+    const env = environment({ imageSize: [1200, 720] });
+    let dispose;
+    try {
+      devicePixelRatio = 2;
+      Object.assign(env.film, { pixelRatio: 2, decodedByteLimit: 2 * 1200 * 720 * 4, fit });
+      env.film.variants.landscape = { width: 1200, height: 720 };
+      dispose = mountCinematicFilm({ element: env.stage, film: env.film });
+      await env.drain();
+      const canvas = env.stage.children[0];
+      assert.deepEqual([canvas.width, canvas.height], canvasSize);
+      assert.deepEqual(env.paintOperations.findLast(op => op.kind === 'draw').rect, drawRect);
+    } finally {
+      dispose?.();
+      env.restore();
+    }
+  }
+});
+
 test('cancelled decoding cannot replace its newer same-index bitmap',async()=>{
  const env=environment({defer:true,frameCount:9});
  const url=index=>`https://example.test/landscape/${index}`;
@@ -1251,6 +1503,30 @@ test('unpinning hides stale pixels immediately and follows native departure befo
   env.resolve(url(76));await env.drain();assert.equal(env.drawnURLs.at(-1),url(76));
   assert.equal(canvas.style.visibility,'visible');
   assert.equal(scrollY,1700,'the guarded seek changes pixels, not page position');
+ }finally{dispose?.();env.resolve();await env.drain();env.restore();}
+});
+
+test('returning across the departure boundary lets a pending pinned picture advance the read',async()=>{
+ const env=environment({defer:true,frameCount:101,tokens:{...choreographyTokens,'--layout-scroll-scene-preload':1.2}});
+ const url=index=>`https://example.test/landscape/${index}`;
+ let dispose;
+ try{
+  Object.assign(env.film,{prepare:true,departureAt:.8,copyClock:'painted',fps:20,edit:[[0,0],[1,5]],
+    decodedByteLimit:1200,windows:[[-1,-1],[-1,-1],[-1,-1]]});
+  dispose=mountCinematicFilm({element:env.stage,film:env.film});await env.drain();
+  env.resolve(url(0));await env.drain();
+  scrollY=2250;window.dispatchEvent(new Event('scroll'));await env.drain();
+  env.resolve(url(95));await env.drain();
+  assert.equal(env.drawnURLs.at(-1),url(95));
+
+  scrollY=1700;window.dispatchEvent(new Event('scroll'));await env.drain();
+  assert.equal(env.stage.children[0].style.visibility,'hidden');
+  assert.ok(env.requests.includes(url(76)));
+  scrollY=1400;window.dispatchEvent(new Event('scroll'));await env.drain();
+  env.resolve(url(76));await env.drain();
+  assert.equal(env.stage.children[0].style.visibility,'visible');
+  assert.equal(env.drawnURLs.at(-1),url(76));
+  assert.equal(scrollY,1400);
  }finally{dispose?.();env.resolve();await env.drain();env.restore();}
 });
 

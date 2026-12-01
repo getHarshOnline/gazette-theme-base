@@ -65,6 +65,7 @@ test('only the selected current-page tool is offered and its native projection p
   assert.deepEqual(Array.from(configuration.tools), ['current_page']); assert.equal(configuration.search, undefined);
   assert.equal(configuration.currentPage({ signal: f.signal() }), page); assert.equal(f.loads.length, 0);
   assert.equal(configuration.limits.maxConcurrent, 2); assert.equal(configuration.limits.maxResults, 20);
+  assert.equal(configuration.limits.maxOutputBytes, 16 * 1024 * 1024);
 });
 test('search registers without fetching, then uses the exact corpus URL/profile and existing SDK', async () => {
   const f = fixture(), controller = f.mount(data(['search'])); await controller.ready;

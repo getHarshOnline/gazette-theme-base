@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { must, observeInteractions } from "./support.mjs";
 import { httpURL } from "../lib/args.mjs";
+import { keepAnalyticsOff } from "../lib/browser.mjs";
 import { shell } from "./shell.mjs";
 import { interactions } from "./interactions.mjs";
 import { search } from "./search.mjs";
@@ -28,6 +29,7 @@ export async function runCase(browser, item, suite, options) {
     visuallyReviewed: false,
   };
   const allowed = new Set(options.allowedOrigins);
+  const analyticsSettled = new Set();
   const context = await browser.newContext({
     viewport: { width: item.width, height: item.height },
     deviceScaleFactor: 1,
@@ -139,6 +141,15 @@ export async function runCase(browser, item, suite, options) {
         ]),
       );
       await (suite === "nojs" ? Promise.race([fonts, delay(1500)]) : fonts);
+      const origin = new URL(page.url()).origin;
+      if (
+        suite === "interactions" &&
+        !analyticsSettled.has(origin) &&
+        await keepAnalyticsOff(page, 5000)
+      ) {
+        analyticsSettled.add(origin);
+        row.analyticsChoice = "decline";
+      }
     };
     const snap = async (label, target) => {
       requireTime();

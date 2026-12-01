@@ -16,6 +16,7 @@
   .shell__setting + .shell__setting { margin-block-start: var(--space-5); }
   .shell__setting legend { padding: 0; margin-block-end: var(--space-2); @include typography.reading-face($weight: var(--type-weight-display)); font-size: var(--type-size-body); line-height: var(--type-line-height-body); }
   .shell__setting-options { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: var(--space-2); }
+  [data-analytics-consent] .shell__setting-options { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .shell__setting-options label { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1); min-inline-size: 0; min-block-size: var(--target-project); padding: var(--space-2); border: var(--stroke-hair) solid var(--color-line); border-radius: var(--control-radius,var(--radius-control)); @include typography.reading-face(); font-size: var(--type-size-meta); line-height: var(--type-line-height-body); overflow-wrap: anywhere; cursor: pointer; }
   .shell__setting-options label:has(input:checked) { color: var(--color-ink); background: var(--color-tint); border-color: var(--color-focus); }
   @media (hover: hover) and (pointer: fine) { .shell__setting-options label:hover { background: var(--color-tint); } }
@@ -28,6 +29,45 @@
   .shell__setting-options input:focus-visible { --focus-ring-offset: var(--focus-offset); }
   .shell__tenant[data-tenant='settings'] .shell__status { margin-block: var(--space-3) 0; font-size: var(--type-size-meta); }
   .shell__tenant[data-tenant='settings'] .shell__status:empty { display: none; }
+  .analytics-banner-anchor {
+    position: relative;
+    flex: none;
+    block-size: 0;
+    z-index: 3;
+  }
+  .analytics-banner {
+    position: fixed;
+    inset: 0;
+    display: grid;
+    gap: var(--space-3);
+    inline-size: min(var(--layout-container-narrow),calc(100% - 2 * max(var(--space-3),env(safe-area-inset-left),env(safe-area-inset-right))));
+    block-size: max-content;
+    max-block-size: 55svh;
+    overflow: auto;
+    margin: auto;
+    padding: var(--space-4);
+    color: var(--color-ink);
+    background: var(--color-paper);
+    @include optical.frame();
+    @include typography.reading-face();
+    font-size: var(--type-size-meta);
+    line-height: var(--type-line-height-body);
+  }
+  .analytics-banner h2 { @include typography.display-face(); font-size: var(--type-size-body); }
+  .analytics-banner :is(h2,p) { margin: 0; }
+  #analytics-description { margin-block: 0 var(--space-2); }
+  .analytics-banner:not([hidden]) { animation: analytics-notice-in var(--duration-feedback) var(--easing-productive); }
+  @keyframes analytics-notice-in { from { opacity: 0; } }
+  :root[data-motion='reduce'] .analytics-banner { animation: none; }
+  @media (prefers-reduced-motion: reduce) {
+    :root:not([data-motion='allow']) .analytics-banner { animation: none; }
+  }
+  .analytics-banner__choices { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--space-2); }
+  .analytics-banner__choices button { white-space: normal; }
+  @media (forced-colors: active) {
+    .analytics-banner { color: CanvasText; background: Canvas; border-color: ButtonText; box-shadow: none; }
+  }
+  @media print { .analytics-banner { display: none; } }
 }
 
 // World defaults style every dialog. This narrowly scoped shared material rule
@@ -41,6 +81,7 @@
       $solid: var(--color-paper));
   }
   @media (forced-colors: active) {
+    :root :is(.analytics-banner,.shell__dialog:has(> [data-tenant='settings']:not([hidden]))) { color-scheme: inherit; }
     .shell__dialog:has(> [data-tenant='settings']:not([hidden])) { color: CanvasText; background: Canvas; border-color: ButtonText; backdrop-filter: none; }
     .shell__setting-options label:has(input:checked) { border-color: Highlight; }
   }

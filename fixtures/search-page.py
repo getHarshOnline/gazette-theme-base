@@ -27,8 +27,13 @@ def main():
         source = (work / "workspace.toml").read_text()
         source = source.replace('home="page:home"', 'home="page:home"\nsearch_page="page:search"', 1)
         source = source.replace('listings=[', 'listings=[{content="page:search",select={kind="all-pages"},order={first=[],remaining="title-then-id"},pagination={page_size=15,next_pages="page/{number}/"}},', 1)
+        chrome_copy = {
+            **SEARCH_COPY,
+            "base:title-site-name-separator": " | ",
+            "base:title-site-name-titles": "Search",
+        }
         source = source.replace('[composition.chrome.regions]', '[composition.chrome.regions]\n' + '\n'.join(
-            f"{json.dumps(key)} = {json.dumps(value)}" for key, value in SEARCH_COPY.items()), 1)
+            f"{json.dumps(key)} = {json.dumps(value)}" for key, value in chrome_copy.items()), 1)
         search = work / "content/search"
         search.mkdir()
         search.joinpath("index.md").write_text(page(
@@ -62,7 +67,8 @@ def main():
             document_title = re.search(r'<title>(.*?)</title>', markup, re.S)[1]
             assert len(page_titles) == 1 and page_titles[0][1] == "Search"
             assert 'class="frame__brand"' in page_titles[0][0] and "href=" not in page_titles[0][0]
-            assert document_title.startswith("Search"), "pagination retains its own document metadata"
+            assert document_title == "Search | Reading fixture"
+            assert '<meta property="og:title" content="Search">' in markup
             assert 'data-section-title="Search"' in markup
             assert '<h1 class="frame__brand">Search</h1>' in markup
             # Every card has one title; metadata may add independent author links.

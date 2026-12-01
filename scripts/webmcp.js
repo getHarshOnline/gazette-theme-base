@@ -2,8 +2,9 @@ import { SEARCH_LIMITS } from './search-limits.js';
 import { SEARCH_MATCHING } from './search-matching.js';
 
 const MAX_RESULTS = 20;
+// The SDK bounds each tool response separately from the retained search index.
 const LIMITS = Object.freeze({ maxInputBytes: SEARCH_LIMITS.maxQueryBytes + 256,
-  maxOutputBytes: SEARCH_LIMITS.maxBytes, maxResults: MAX_RESULTS,
+  maxOutputBytes: 16 * 1024 * 1024, maxResults: MAX_RESULTS,
   maxNodes: 100000, maxDepth: 32, maxConcurrent: 2, timeoutMs: SEARCH_LIMITS.timeoutMs });
 const report = error => {
   if (error?.code !== 'webmcp_unsupported') console.warn('Reader tools could not start.');

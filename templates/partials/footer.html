@@ -3,7 +3,7 @@
 {% set footer_preferred_source = preferred_source_action is defined and preferred_source_action and not footer_is_reading %}
 {% if presentation.chrome is defined %}
 {% for item in presentation.chrome.footer %}
-{% if item.key is defined and item.key == "base:generator-credit" %}{% set_global generator_credit = item %}{% endif %}
+{% if item.destination.content is defined and item.key is defined and item.key == "base:generator-credit" %}{% set_global generator_credit = item %}{% endif %}
 {% endfor %}
 {% endif %}
   <footer class="frame__footer"{% if presentation.chrome is defined %} aria-label="{{ presentation.chrome.footer_label }}"{% endif %}>
@@ -13,7 +13,7 @@
       {% set footer_description = "" %}
       {% if presentation.chrome is defined %}
         {% for item in presentation.chrome.navigation %}
-          {% if item.destination.content.site == serving_site and item.destination.route.url == publication_metadata.home.url and item.destination.content.description is defined %}
+          {% if item.destination.content is defined and item.destination.content.site == serving_site and item.destination.route.url == publication_metadata.home.url and item.destination.content.description is defined %}
             {% set_global footer_description = item.destination.content.description %}
           {% endif %}
         {% endfor %}
@@ -41,13 +41,15 @@
           {% set footer_email = publication_metadata.contacts.correspondence %}
         {% endif %}
         {% if contact_label and footer_email %}
-          <li><a href="mailto:{{ footer_email }}" {{ links::attributes(copy=presentation.chrome.regions | default(value=false), kind="external") }}>{{ contact_label }}</a></li>
+          <li>{{ footer::link(url="mailto:" ~ footer_email, label=contact_label, icon="contact", kind="external", copy=presentation.chrome.regions) }}</li>
         {% endif %}
         {% if publication_metadata.social is defined %}
           {% for platform, account in publication_metadata.social %}
           {% set platform_label = presentation.chrome.regions | get(key="base:social-" ~ platform, default="") %}
           {% if platform_label and account.url is defined and account.url %}
-          <li><a href="{{ account.url }}" {{ links::attributes(copy=presentation.chrome.regions | default(value=false), kind="external") }}>{{ platform_label }}</a></li>
+          {% set address = account.url %}
+          {% if account.shortcut is defined and account.shortcut %}{% set address = account.shortcut %}{% endif %}
+          <li>{{ footer::link(url=address, label=platform_label, icon="social-" ~ platform, kind="external", copy=presentation.chrome.regions) }}</li>
           {% endif %}
           {% endfor %}
         {% endif %}
@@ -67,14 +69,24 @@
     {% if presentation.chrome is defined and (presentation.chrome.footer or feed_choices or discovery_choices or footer_preferred_source) %}
     <ul class="frame__footer-supporting">
     {% for item in presentation.chrome.footer %}
-      {% if item.key is not defined or item.key != "base:generator-credit" %}<li><a{% if item.key is defined and item.key == "base:services" %} data-enquiry-button="services-footer"{% endif %} href="{{ item.destination.route.url }}" {{ links::attributes(copy=presentation.chrome.regions | default(value=false), source=serving_site, site=item.destination.content.site, content_id=item.destination.content.id, target=item.destination.content.presentation | default(value=false)) }}{% if content.id is defined and item.destination.content.id == content.id %} aria-current="page"{% endif %}>{{ item.label }}</a></li>{% endif %}
+      {% if item.destination.content is not defined %}
+      {% set newsletter = item.key is defined and item.key == "base:newsletter" %}
+      <li><a href="{{ item.destination.url }}"{% if newsletter %} data-analytics-action="newsletter-footer"{% endif %} {{ links::attributes(copy=presentation.chrome.regions | default(value=false), kind="external", new_tab=newsletter) }}>{{ item.label }}</a></li>
+      {% elif item.key is not defined or item.key != "base:generator-credit" %}<li><a{% if item.key is defined and item.key == "base:services" %} data-enquiry-button="services-footer"{% endif %} href="{{ item.destination.route.url }}" {{ links::attributes(copy=presentation.chrome.regions | default(value=false), source=serving_site, site=item.destination.content.site, content_id=item.destination.content.id, target=item.destination.content.presentation | default(value=false)) }}{% if content.id is defined and item.destination.content.id == content.id %} aria-current="page"{% endif %}>{{ item.label }}</a></li>{% endif %}
     {% endfor %}
     {% for entry in discovery_choices %}
-      <li><a href="{{ entry.url }}" {{ links::attributes(kind="internal-native", site=serving_site) }} type="{{ entry.media_type }}">{{ presentation.chrome.regions | get(key="base:discovery-" ~ entry.kind) }}</a></li>
+      {% set label = presentation.chrome.regions | get(key="base:discovery-" ~ entry.kind) %}
+      <li>{{ footer::link(url=entry.url, label=label, icon="discovery-" ~ entry.kind, site=serving_site, media_type=entry.media_type) }}</li>
     {% endfor %}
     {% set feed_channels = feed_choices | group_by(attribute="channel") %}
     {% for feed in feed_choices %}
-      <li><a href="{{ feed.url }}" {{ links::attributes(kind="internal-native", site=serving_site) }} type="{{ feed.media_type }}" rel="alternate">{% if feed_channels | length > 1 %}{{ feed.title }} · {% endif %}{{ presentation.chrome.regions | get(key="base:feed-" ~ feed.format) }}</a></li>
+      {% set format_label = presentation.chrome.regions | get(key="base:feed-" ~ feed.format) %}
+      {% set feed_icon = "feed-" ~ feed.format %}
+      {% if feed_channels | length > 1 %}
+        {% set format_label = feed.title ~ " · " ~ format_label %}
+        {% set feed_icon = "" %}
+      {% endif %}
+      <li>{{ footer::link(url=feed.url, label=format_label, icon=feed_icon, site=serving_site, media_type=feed.media_type, rel="alternate") }}</li>
     {% endfor %}
     {% if footer_preferred_source %}
       <li>{{ preferred_source_action | safe }}</li>

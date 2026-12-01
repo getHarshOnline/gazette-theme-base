@@ -20,7 +20,7 @@ The [Search pond](search-pond.md) is a separate decorative atmosphere, never a r
 
 An exact keyword selection keeps its own context and URL parameter, separate from query text, taxonomy and projects. One-value facets remain out of the way unless selected.
 
-Search keeps one results-count and pagination row above its depth carousel; no second bottom row repeats that navigation. Ordinary chronological article listings retain their own two-ended controls.
+Search keeps one results-count and pagination row above its depth carousel. Chronological article listings put their sort and page navigation together above their cards.
 
 The page controller uses the captured public browser SDK. The command-search trigger stays hidden without JavaScript; the full-page catalogue remains readable. Acquisition failure preserves the existing reading paths.
 

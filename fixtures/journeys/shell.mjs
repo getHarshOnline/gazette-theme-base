@@ -230,13 +230,47 @@ export async function shell(env) {
         return { focusReturned: true };
       },
     });
-  // Exercise every declared internal navigation destination; external/provider actions stay inactive.
+  // Exercise native routes and check configured provider links in the document.
   const destinations = await page
     .locator(".frame__nav a[href]")
     .evaluateAll((links) =>
-      links.map((a) => ({ href: a.href, label: a.textContent.trim() })),
+      links.map((a) => ({
+        href: a.href,
+        label: a.textContent.trim(),
+        external: a.dataset.gazetteDestinationKind === "external",
+        externalRel: a.relList.contains("external"),
+      })),
     );
-  for (const [index, destination] of destinations.entries())
+  const declaredExternal = item.externalNavigation ?? [];
+  const renderedExternal = destinations.filter(
+    (destination) => destination.external,
+  );
+  if (declaredExternal.length || renderedExternal.length)
+    await run({
+      id: "navigation:external",
+      kind: "navigation",
+      operation: () => {
+        must(
+          declaredExternal.length === renderedExternal.length,
+          "Rendered external navigation count differs from configuration.",
+        );
+        must(
+          declaredExternal.every(({ url, label }, index) => {
+            const link = renderedExternal[index];
+            return (
+              link.href === url &&
+              normal(link.label) === label &&
+              link.externalRel
+            );
+          }),
+          "An external navigation link differs from its configured address, label or relationship.",
+        );
+        return { destinations: declaredExternal };
+      },
+    });
+  for (const [index, { href, label, external }] of destinations.entries()) {
+    if (external) continue;
+    const destination = { href, label };
     await run({
       id: `navigation:${index}`,
       kind: "navigation",
@@ -280,6 +314,7 @@ export async function shell(env) {
         return destination;
       },
     });
+  }
   await go(item.url);
   // Compact layouts move the same sections navigation into the masthead.
   const fragments = await page.locator('.reading-sections a[href*="#"]').evaluateAll(

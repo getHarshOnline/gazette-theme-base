@@ -11,13 +11,28 @@ const resizeReturns = new WeakMap();
 
 function frameAddresses(story,variant) {
   const data=story.querySelector(`script[data-cinematic-frames="${variant}"]`);
-  if(!data)return [...story.querySelectorAll(`.cinematic-frames--${variant} a[href]`)].map(link=>link.href);
+  if(!data)return {full:[...story.querySelectorAll(`.cinematic-frames--${variant} a[href]`)].map(link=>link.href)};
   try {
     const urls=JSON.parse(data.textContent);
-    return Array.isArray(urls)&&urls.every(url=>typeof url==='string'&&url.length)?urls:[];
+    if(!Array.isArray(urls)||!urls.every(url=>typeof url==='string'&&url.length))return {full:[]};
+    const compact=data.hasAttribute?.('data-cinematic-compact') ? urls.map(url=>{
+      const source=new URL(url,document.baseURI);
+      if(source.origin!==location.origin||source.search||source.hash||source.username||source.password||
+          !source.pathname.endsWith('.webp'))return null;
+      source.pathname=source.pathname.replace(/\.webp$/,'.compact.avif');
+      return source.href;
+    }) : undefined;
+    return {full:urls,compact:compact?.every(Boolean)?compact:undefined};
   } catch {
-    return [];
+    return {full:[]};
   }
+}
+
+function preferCompactFrames() {
+  // The compact rendition fits a handheld viewport without waiting for a speed estimate.
+  if(Math.min(innerWidth,innerHeight)<=480)return true;
+  const connection=globalThis.navigator?.connection;
+  return Boolean(connection?.saveData)||connection?.downlink>0&&connection.downlink<=4.5;
 }
 
 // Animate a complete HTML storyboard when supported. Navigation works without decoding.
@@ -36,6 +51,7 @@ export function mountCinematicFilm({ element, film }) {
   const cards = [...story.querySelectorAll('.cinematic-card')];
   const flow = film.layout === 'flow';
   const validDistances = film.scrollDistance && ['landscape','portrait'].every(key=>Number.isFinite(film.scrollDistance[key])&&film.scrollDistance[key]>0);
+  const fitFor = orientation => typeof film.fit==='object'?film.fit[orientation]:film.fit;
   let at, physics, gain, stagger, blur, lift, persistence, navigationDuration, navigationCurve, scenePhysics, preload=0;
   const focusRestorers = new Map();
   try {
@@ -96,9 +112,9 @@ export function mountCinematicFilm({ element, film }) {
       if (!Number.isFinite(scenePhysics['intro-duration']) || scenePhysics['intro-duration'] <= 0 || !scenePhysics['intro-exponent'] || scenePhysics['intro-share'] > 1) return;
     }
   } catch { return; }
-  const urls = Object.fromEntries(['landscape','portrait'].map(key => [key,
+  const sources = Object.fromEntries(['landscape','portrait'].map(key => [key,
     frameAddresses(story,key)]));
-  if (Object.values(urls).some(list => list.length !== film.frames)) return;
+  if (Object.values(sources).some(source => source.full.length !== film.frames)) return;
   const canvas = document.createElement('canvas');
   const initialLayout = wrapper.getAttribute('data-film-layout');
   const initialTiming = wrapper.getAttribute('data-film-timing');
@@ -159,6 +175,7 @@ export function mountCinematicFilm({ element, film }) {
   let session=null, navigationFrame=0, last=0, disposed=false, pageHidden=false;
   let active=false, drawn=false, prepared=false, failed=false, printing=false, tooSmall=false, variant='', head=0, painted=-1;
   let width=0,height=0,distance=0,dirty=true,pendingTarget=null,resumePosition=null;
+  let paintedInFull = true;
   let navigation=null,activity=0,traversalPending=false,introStarted=null,departureSeeking=false;
   let openingInterrupted=false;
   let readingPosition=null;
@@ -316,6 +333,8 @@ export function mountCinematicFilm({ element, film }) {
       card.inert=v<=0;card.setAttribute('aria-hidden',String(v<=0));card.style.pointerEvents=v>0&&!departing?'auto':'none';
     });
   }
+  const departureFrame=film.departureAt===undefined?Infinity:Math.round(at(film.departureAt)*film.fps);
+  const matchesPhase=(index,center)=>(index>=departureFrame)===(center>=departureFrame);
   function paint() {
     const position=progress(),synchronous=synchronizeDeparture(position),pictures=session?.pictures;
     if(!pictures?.size){if(synchronous)canvas.style.visibility='hidden';return false;}
@@ -325,21 +344,28 @@ export function mountCinematicFilm({ element, film }) {
     // rather than overshoot the playhead and step back on its later arrival.
     // The interval reverses naturally when the reader reverses or seeks.
     const between=painted<0?available:available.filter(index=>index>=Math.min(painted,wanted)&&index<=Math.max(painted,wanted));
-    const candidates=synchronous?available.filter(index=>Math.abs(index-wanted)<=1):
+    // During the unpinning seek, accept an advancing picture from the current phase.
+    const candidates=synchronous?available.filter(index=>matchesPhase(index,wanted)&&(Math.abs(index-wanted)<=1||advancesPicture(index,wanted))):
       between.length?between:session.missing.has(wanted)?available:[];
     if(!candidates.length){if(synchronous)canvas.style.visibility='hidden';return !synchronous;}
     const index=candidates.reduce((a,b)=>Math.abs(b-wanted)<Math.abs(a-wanted)?b:a);
-    if(!dirty&&index===painted){canvas.style.visibility='visible';if(position<film.departureAt)departureSeeking=false;return true;}
+    const samePicture = index === painted || (transparent && sources[variant].full[index] === sources[variant].full[painted]);
+    if(!dirty&&samePicture&&paintedInFull){
+      painted=index;canvas.style.visibility='visible';
+      if(position<film.departureAt)departureSeeking=false;
+      return true;
+    }
     const image=pictures.get(index);
-    const fit=typeof film.fit==='object'?film.fit[variant]:film.fit;
-    const scale=(fit==='contain'?Math.min:Math.max)(width/image.width,height/image.height);
+    const scale=(fitFor(variant)==='contain'?Math.min:Math.max)(width/image.width,height/image.height);
     if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;dirty=true;}
     const w=image.width*scale,h=image.height*scale,jump=Math.abs(index-painted);
     // Authored transparent frames must erase former pixels on forward and reverse travel.
     if(transparent)ctx.clearRect(0,0,width,height);
-    ctx.globalAlpha=!transparent&&!synchronous&&!dirty&&jump>=1&&jump<=2?1-persistence:1;
+    const canBlend = !transparent && !synchronous && !dirty && index !== session.following;
+    const alpha = canBlend && jump >= 1 && jump <= 2 ? 1 - persistence : 1;
+    ctx.globalAlpha=alpha;
     ctx.drawImage(image,(width-w)*film.focus[0],(height-h)*film.focus[1],w,h);
-    ctx.globalAlpha=1;painted=index;dirty=false;canvas.style.visibility='visible';
+    ctx.globalAlpha=1;painted=index;paintedInFull=alpha===1;dirty=false;canvas.style.visibility='visible';
     if(position<film.departureAt)departureSeeking=false;
     return true;
   }
@@ -361,7 +387,8 @@ export function mountCinematicFilm({ element, film }) {
       // moved focus meanwhile owns it; arrival must never steal it back.
       if(document.activeElement===arrival.invoker||document.activeElement===document.body)focusDestination(arrival.target);
     }
-    return Boolean(navigation||head!==target||film.intro&&now-introStarted<scenePhysics['intro-duration']);
+    const pendingBlend = !departureSeeking && !paintedInFull && session?.pictures.has(painted);
+    return Boolean(navigation||head!==target||pendingBlend||film.intro&&now-introStarted<scenePhysics['intro-duration']);
   }
   const animation=createFrameLoop(tick,{window,eligible:()=>active&&drawn&&visible()&&!disposed});
   const schedule=animation.request;
@@ -370,12 +397,13 @@ export function mountCinematicFilm({ element, film }) {
     session?.abort.abort();session?.pending.forEach(request=>request.abort());session?.pictures.forEach(p=>p.close());session=null;
     canvas.style.visibility='hidden';
     departureSeeking=false;
-    animation.cancel();last=0;painted=-1;dirty=true;
+    animation.cancel();last=0;painted=-1;paintedInFull=true;dirty=true;
   }
   function fail() {failed=true;state();}
   function acquire() {
     if(disposed||!active)return;
-    session={abort:new AbortController(),pictures:new Map(),pending:new Map(),missing:new Set(),bytes:0,frameBytes:0};
+    session={abort:new AbortController(),pictures:new Map(),pending:new Map(),missing:new Set(),bytes:0,frameBytes:0,following:undefined,
+      compact:sources[variant].compact&&preferCompactFrames()};
     if(!drawn||film.prepare)head=resumePosition?.head??at(pendingTarget?restFor(pendingTarget):progress());
     pump();
   }
@@ -387,14 +415,32 @@ export function mountCinematicFilm({ element, film }) {
     if(position>0)openingInterrupted=true;
     const opening=film.intro&&!openingInterrupted;
     const target=clamp(Math.round(at(position)*film.fps),0,film.frames-1);
-    const desired=filmFrameWindow(film.frames,center,capacity,target);
-    return {center,capacity,desired,opening};
+    // Follow the playhead during a scrub. A distant scroll target may move again
+    // before it decodes. Link travel has a fixed destination worth warming.
+    const nearby = center + Math.sign(target - center);
+    const destination = drawn && !departureSeeking ? (navigation?.frame ?? nearby) : target;
+    const desired=filmFrameWindow(film.frames,center,capacity,destination);
+    const followsScroll = drawn && !navigation && (departureSeeking || center !== target);
+    return {center,capacity,desired,opening,followsScroll};
+  }
+  function advancesPicture(index, center) {
+    return painted >= 0 && ((painted < index && index <= center) || (center <= index && index < painted));
+  }
+  function usefulDuringScroll(index, center, followsScroll) {
+    return followsScroll&&(!departureSeeking||matchesPhase(index,center))&&advancesPicture(index,center);
   }
   function pump() {
     const current=session;if(!active||!current||disposed)return;
-    const {center,capacity,desired,opening}=residentWindow(current);
+    const {center,capacity,desired,opening,followsScroll}=residentWindow(current);
+    // A slow link may never finish decoding the live window. Let one request
+    // finish as long as its picture would still advance toward the playhead.
+    const canFinish = index => usefulDuringScroll(index,center,followsScroll);
+    if(!canFinish(current.following)||!current.pending.has(current.following))
+      current.following=undefined;
     // Let the opening finish one useful request at a time as its clock advances.
     for(const [index,request] of current.pending)if(!opening&&!desired.includes(index)&&(current.frameBytes||departureSeeking)){
+      if(index===current.following)continue;
+      if(current.following===undefined&&canFinish(index)){current.following=index;continue;}
       current.pending.delete(index);request.abort();
     }
     // Evict decoded pixels, never frame addresses. Reverse travel can request every original again.
@@ -422,7 +468,7 @@ export function mountCinematicFilm({ element, film }) {
   async function load(current,index,request) {
     let bitmap=null;
     try {
-      const url=urls[variant][index];
+      const url=sources[variant].full[index];
       const source=!current.frameBytes&&new URL(url,document.baseURI);
       const still=source&&source.origin===location.origin&&stills.find(image=>{
         if(image.loading==='lazy'&&!image.complete)return false;
@@ -437,27 +483,31 @@ export function mountCinematicFilm({ element, film }) {
           if(!request.signal.aborted&&still.currentSrc===source.href)bitmap=await createImageBitmap(still);
         }catch{}
       }
-      if(!bitmap){
-        if(request.signal.aborted)return;
-        const response=await fetch(url,{signal:request.signal,credentials:'same-origin'});
+      const decode=async address=>{
+        const response=await fetch(address,{signal:request.signal,credentials:'same-origin'});
         if(!response.ok)throw new Error('Film frame unavailable');
-        bitmap=await createImageBitmap(await response.blob());
+        return createImageBitmap(await response.blob());
+      };
+      if(!bitmap&&!request.signal.aborted&&current.compact){
+        try { bitmap=await decode(sources[variant].compact[index]); }
+        catch { if(!request.signal.aborted)current.compact=false; }
       }
+      if(!bitmap&&!request.signal.aborted)bitmap=await decode(url);
+      if(!bitmap)return;
       if(disposed||session!==current||!active||request.signal.aborted||current.pending.get(index)!==request){bitmap.close();return;}
       if(!drawn&&film.prepare)head=resumePosition?.head??at(pendingTarget?restFor(pendingTarget):progress());
       const bytes=bitmap.width*bitmap.height*4;
       if(!bytes||bytes>film.decodedByteLimit){bitmap.close();bitmap=null;fail();return;}
       current.frameBytes=Math.max(current.frameBytes,bytes);
-      const {center,desired,opening}=residentWindow(current);
-      // A completed opening picture can advance the screen even if the clock
-      // has moved on. Scroll-driven requests must still belong to the live window.
-      if(opening?index<=painted||drawn&&index>center:!desired.includes(index)){bitmap.close();bitmap=null;return;}
+      const {center,desired,opening,followsScroll}=residentWindow(current);
+      const useful = index === current.following && usefulDuringScroll(index,center,followsScroll);
+      if(opening?index<=painted||drawn&&index>center:!desired.includes(index)&&!useful){bitmap.close();bitmap=null;return;}
       // Exact byte accounting also protects mixed-dimension inputs.
       while(current.bytes+bytes>film.decodedByteLimit&&current.pictures.size){
         const farthest=[...current.pictures.keys()].reduce((a,b)=>Math.abs(b-center)>Math.abs(a-center)?b:a);
         const old=current.pictures.get(farthest);current.bytes-=old.width*old.height*4;old.close();current.pictures.delete(farthest);
       }
-      current.pictures.set(index,bitmap);current.bytes+=bytes;bitmap=null;dirty=true;
+      current.pictures.set(index,bitmap);current.bytes+=bytes;bitmap=null;
       if(!drawn){
         // Prepared scenes already own their scroll geometry. Other films retain decode-first enhancement.
         drawn=true;wrapper.dataset.islandState='drawn';resize(false);
@@ -484,13 +534,21 @@ export function mountCinematicFilm({ element, film }) {
     const next=innerHeight>innerWidth?'portrait':'landscape';
     distance=flow?0:validDistances?film.scrollDistance[next]:Math.max(1,innerHeight)*(film.viewportSpan-1);
     wrapper.style.setProperty('--film-distance',`${distance}px`);
-    const stage=element.getBoundingClientRect(),ratio=Math.min(devicePixelRatio||1,film.pixelRatio);
+    const stage=element.getBoundingClientRect(),deviceRatio=Math.min(devicePixelRatio||1,film.pixelRatio);
     const nativeFrame=film.nativeFrame?story.querySelector('.cinematic-still')?.getBoundingClientRect():null;
     const frame=flow?stage:nativeFrame?.width&&nativeFrame?.height?nativeFrame:stage;
     const cssWidth=frame.width||innerWidth,cssHeight=flow||nativeFrame?frame.height:stage.height||innerHeight;
     if(nativeFrame){
       canvas.style.position='absolute';canvas.style.left=`${frame.left-stage.left}px`;canvas.style.top=`${frame.top-stage.top}px`;
       canvas.style.width=`${cssWidth}px`;canvas.style.height=`${cssHeight}px`;
+    }
+    const source=film.variants?.[next];
+    let ratio=deviceRatio;
+    // The canvas and CSS box keep their proportions. A larger backing store
+    // cannot reveal more detail than the source pixels fitted inside it.
+    if(Number.isFinite(source?.width)&&source.width>0&&Number.isFinite(source?.height)&&source.height>0){
+      const sourceDensity=(fitFor(next)==='contain'?Math.max:Math.min)(source.width/cssWidth,source.height/cssHeight);
+      ratio=Math.min(deviceRatio,sourceDensity);
     }
     const pixels=canvasSize(cssWidth,cssHeight,ratio);
     width=Math.max(1,pixels.width);height=Math.max(1,pixels.height);dirty=true;
@@ -610,7 +668,8 @@ export function mountCinematicFilm({ element, film }) {
     openingInterrupted=true;
     if(!drawn||!active||!preference()||!Number.isFinite(navigationDuration)||!(navigationDuration>0)||!navigationCurve){seek(target);return;}
     cancelResizeReturn();readingPosition=null;resumePosition=null;
-    navigation={target,invoker,from:scrollY,to:scrollY+wrapper.getBoundingClientRect().top+scrollOffset(rest),started:null};
+    navigation={target,invoker,from:scrollY,to:scrollY+wrapper.getBoundingClientRect().top+scrollOffset(rest),
+      frame:Math.round(at(rest)*film.fps),started:null};
     schedule();
   }
   const entryAnchor=film.entryBeat===undefined?null:document.getElementById('main');

@@ -1,5 +1,5 @@
 {# Write resolved destination or node facts, falling back to explicit kind/site/content_id/target/relationships; source distinguishes sites, rel/describedby add attributes, and copy supplies accessible crossing descriptions. #}
-{% macro attributes(source="", destination=false, kind="", site="", content_id="", target=false, node=false, relationships=false, rel="", describedby="", copy=false) %}
+{% macro attributes(source="", destination=false, kind="", site="", content_id="", target=false, node=false, relationships=false, rel="", describedby="", copy=false, new_tab=false) %}
 {% if node %}
   {% set site = node.site %}
   {% set content_id = node.id %}
@@ -25,8 +25,10 @@
  data-gazette-destination-theme="{{ target.theme }}"
  {% if target.palette is defined and target.palette %}data-gazette-destination-palette="{{ target.palette }}"{% endif %}
 {% endif %}
-{% if rel or kind == 'external' %} rel="{{ rel }}{% if kind == 'external' %} external{% endif %}"{% endif %}
+{% if new_tab %} target="_blank"{% endif %}
+{% if rel or kind == 'external' or new_tab %} rel="{{ rel }}{% if new_tab %} noopener{% endif %}{% if kind == 'external' %} external{% endif %}"{% endif %}
 {% set crossing = kind == 'cross-site' and copy and copy | get(key='base:crossing', default='') %}
 {% set external = kind == 'external' and copy and copy | get(key='base:external', default='') %}
-{% if describedby or crossing or external %} aria-describedby="{{ describedby }}{% if crossing %} crossing-description{% endif %}{% if external %} external-description{% endif %}"{% endif %}
+{% set new_tab_label = new_tab and copy and copy | get(key='base:new-tab', default='') %}
+{% if describedby or crossing or external or new_tab_label %} aria-describedby="{{ describedby }}{% if crossing %} crossing-description{% endif %}{% if external %} external-description{% endif %}{% if new_tab_label %} new-tab-description{% endif %}"{% endif %}
 {% endmacro attributes %}

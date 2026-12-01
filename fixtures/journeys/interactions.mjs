@@ -356,10 +356,18 @@ export async function interactions(env) {
                   neighbour.x + neighbour.width / 2 - (rect.x + rect.width / 2),
                 )
               : 0;
-            const start = {
-              x: Math.min(item.width - 20, rect.x + rect.width * 0.8),
-              y: Math.max(12, Math.min(height - 12, rect.y + 12)),
-            };
+            // Start on the card itself. Sticky reading controls and notices
+            // can cover its top edge while leaving the rest available to drag.
+            const start = await card.evaluate((element) => {
+              const rect = element.getBoundingClientRect();
+              const x = Math.min(innerWidth - 20, rect.x + rect.width * 0.8);
+              for (const offset of [12, rect.height / 4, rect.height / 2, (3 * rect.height) / 4]) {
+                const y = Math.max(12, Math.min(innerHeight - 12, rect.y + offset));
+                if (element.contains(document.elementFromPoint(x, y))) return { x, y };
+              }
+              return null;
+            });
+            must(start, "Selected card has no exposed drag surface.");
             const end = {
               x: Math.max(
                 10,

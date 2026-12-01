@@ -1,9 +1,13 @@
 {% import "base/macros/decks.html" as decks %}
+{% import "base/macros/invitations.html" as invitations %}
 
 {# Both the default page closing and an authored slot use the same resolved contents. #}
-{% macro render(kind, documentation, entries, copy, source, events=false) %}
+{% macro render(kind, documentation, entries, copy, source, events=false, newsletter=true) %}
 {% if entries %}
 {% set ordered = kind == "journey" %}
+{% if kind == "collection" and newsletter and not documentation %}
+{{ invitations::newsletter(copy=copy, placement="newsletter-collection") }}
+{% endif %}
 {% set title = copy | get(key="base:collection-contents",default="") %}
 {% if ordered %}{% set title = copy | get(key="base:sequence-contents",default="") %}{% elif documentation %}{% set title = copy | get(key="base:documentation-contents",default=title) %}{% endif %}
 {% if events %}

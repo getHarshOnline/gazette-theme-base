@@ -100,6 +100,6 @@ A passing fixture establishes the behavior it exercises. Browser inspection esta
 
 ## Licence
 
-Base is licensed under the MIT License with an attribution term: a site built with it keeps a footer credit stating that it was made using Gazette, such as "Made using Gazette", linking to [rawthoughts.in/gazette](https://rawthoughts.in/gazette/), and a link to this repository. [LICENSE](LICENSE) gives the full terms and the files that keep their own: Gazette's [search module](scripts/vendor/gazette-search/) is under the Apache License, Version 2.0 and its Elasticlunr dependency under MIT.
+Base is licensed under the MIT License with an attribution term: a site built with it keeps a footer credit stating that it was made using Gazette, such as "Made using Gazette", linking to [rawthoughts.in/gazette](https://rawthoughts.in/gazette/), and a link to this repository. [LICENSE](LICENSE) gives the full terms and the files that keep their own: Gazette's [search module](scripts/vendor/gazette-search/) is under the Apache License, Version 2.0, its Elasticlunr dependency is under MIT, and the footer icons' SVG paths in [footer-link.html](templates/macros/footer-link.html) come from Bootstrap Icons v1.13.1 under MIT.
 
 The search pond's fish engine is not part of this repository and is not licensed by it.

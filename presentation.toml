@@ -249,7 +249,7 @@ build = { kind = "svg-image", entry = "images/film-grain.svg" }
 [components.primary-action]
 template = "components/primary-action.html"
 semantic = { kind = "navigation-action" }
-arguments = { type = "object", additionalProperties = false, properties = { disabled = { type = "boolean", description = "Show an unavailable button instead of the linked body content; off by default." }, label = { type = "string", minLength = 1, description = "Visible text of the unavailable button." }, reason = { type = "string", minLength = 1, description = "Optional explanation of unavailability, included in the button title and accessible name." } }, allOf = [{ if = { required = ["disabled"], properties = { disabled = { const = true } } }, then = { required = ["label", "reason"] } }] }
+arguments = { type = "object", additionalProperties = false, properties = { analytics_action = { type = "string", enum = ["newsletter-about"], description = "Marks a single newsletter link for consented measurement." }, disabled = { type = "boolean", description = "Show an unavailable button instead of the linked body content; off by default." }, label = { type = "string", minLength = 1, description = "Visible text of the unavailable button." }, reason = { type = "string", minLength = 1, description = "Optional explanation of unavailability, included in the button title and accessible name." } }, allOf = [{ if = { required = ["disabled"], properties = { disabled = { const = true } } }, then = { required = ["label", "reason"] } }] }
 
 [[resources]]
 id = "module:field-sequence"
@@ -297,7 +297,7 @@ arguments = { type = "object", additionalProperties = false }
 
 [components.about-copy]
 template = "components/about-copy.html"
-arguments = { type = "object", additionalProperties = false }
+arguments = { type = "object", additionalProperties = false, properties = { analytics_action = { type = "string", enum = ["newsletter-about", "resume"], description = "Marks the single link in this passage for consented measurement." } } }
 
 [components.about-context]
 template = "components/about-context.html"
@@ -360,6 +360,16 @@ template = "components/destination-set.html"
 arguments = { type = "object", additionalProperties = false }
 
 [components.destination]
+template = "components/destination.html"
+arguments = { type = "object", additionalProperties = false }
+
+[components.destination-catalogue]
+semantic = { kind = "catalogue" }
+template = "components/destination-set.html"
+arguments = { type = "object", additionalProperties = false }
+
+[components.destination-catalogue-entry]
+semantic = { kind = "catalogue-entry" }
 template = "components/destination.html"
 arguments = { type = "object", additionalProperties = false }
 
@@ -493,4 +503,8 @@ build = { kind = "browser-module", entry = "scripts/vendor/gazette-search/index.
 [components.poster-variant]
 template = "components/poster-variant.html"
 presentation_only = true
+arguments = { type = "object", additionalProperties = false }
+
+[components.newsletter-closing]
+template = "components/newsletter-closing.html"
 arguments = { type = "object", additionalProperties = false }

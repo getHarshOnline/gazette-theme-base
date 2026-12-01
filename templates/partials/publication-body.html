@@ -1,1 +1,10 @@
-<div class="publication-body{% if account_layout is defined and account_layout %} publication-body--{{ account_layout }}{% endif %}">{% if is_search_page is defined and is_search_page %}{{ search::page(binding=presentation.search,copy=presentation.chrome.regions,control=presentation.chrome.shell.search,listing=listing | default(value=false),site=serving_site) }}{% else %}{% if reading_opening or section_title and opening is defined and opening %}{{ opening.remainder_html | safe }}{% else %}{{ body_html | safe }}{% endif %}{% endif %}</div>
+{% set reading_analytics = false %}
+{% if content.structure.kind == "page" and content.structure.family.kind == "article" and not is_search_page and presentation.capabilities is defined %}
+  {% set capability = presentation.capabilities | get(key="publication.analytics/v1", default=false) %}
+  {% set reading_analytics = capability and capability.state == "available" %}
+{% endif %}
+<div class="publication-body{% if account_layout is defined and account_layout %} publication-body--{{ account_layout }}{% endif %}">{% if is_search_page is defined and is_search_page %}{{ search::page(binding=presentation.search,copy=presentation.chrome.regions,control=presentation.chrome.shell.search,listing=listing | default(value=false),site=serving_site) }}{% else %}{% if reading_opening or section_title and opening is defined and opening %}{{ opening.remainder_html | safe }}{% else %}{{ body_html | safe }}{% endif %}{% endif %}{% if reading_analytics %}
+  <span class="publication-depth" aria-hidden="true">
+    {% for percent in [25, 50, 75, 100] %}<span data-reading-depth="{{ percent }}"></span>{% endfor %}
+  </span>
+{% endif %}</div>

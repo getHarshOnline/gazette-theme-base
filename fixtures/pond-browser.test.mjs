@@ -25,7 +25,7 @@ async function mount(browser, options, { mode = 'light', motion = 'allow', viewp
   await opened.page.addInitScript(frameProbe);
   await opened.page.addInitScript(`window.__measure = (${measure});`);
   await opened.page.goto(opened.url);
-  await opened.page.waitForFunction(() => window.__ready === true);
+  await opened.page.waitForFunction(() => window.__ready === true, null, { polling: 50 });
   return opened;
 }
 

@@ -1,1 +1,1 @@
-<div class="about-copy prose-flow">{{ component.body.html | safe }}</div>
+<div class="about-copy prose-flow"{% if component.arguments.analytics_action is defined %} data-analytics-action="{{ component.arguments.analytics_action }}"{% endif %}>{{ component.body.html | safe }}</div>

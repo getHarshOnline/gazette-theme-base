@@ -1,1 +1,1 @@
-<section class="destination-set">{{ component.body.html | safe }}</section>
+<section class="destination-set"{% if component.name is ending_with("destination-catalogue") %} data-destination-catalogue{% endif %}>{{ component.body.html | safe }}</section>

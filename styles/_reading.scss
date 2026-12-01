@@ -19,6 +19,14 @@
   .reading-sidebar { grid-area: sidebar; display: grid; gap: var(--space-5); }
   .reading-navigation > .reading-corpus,.reading-navigation > .reading-margin { position: static; max-block-size: none; }
   .reading-document .publication-body { grid-area: body; }
+  .publication-body:has(> .publication-depth) { position: relative; }
+  .publication-body > .publication-depth { position: absolute; inset: 0; margin: 0; pointer-events: none; }
+  .publication-depth > [data-reading-depth] { position: absolute; inset-inline-start: 50%; inline-size: 1px; block-size: 1px; }
+  .publication-depth > [data-reading-depth='25'] { inset-block-start: 25%; }
+  .publication-depth > [data-reading-depth='50'] { inset-block-start: 50%; }
+  .publication-depth > [data-reading-depth='75'] { inset-block-start: 75%; }
+  .publication-depth > [data-reading-depth='100'] { inset-block-end: 0; }
+  @media print { .publication-depth { display: none; } }
   .reading-metadata { display: grid; gap: 0; font-size: var(--type-size-meta); }
   .reading-metadata > :is(.reading-credit,.reading-classifications,.reading-keywords) { margin: 0; }
 

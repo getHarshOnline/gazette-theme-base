@@ -8,7 +8,7 @@ import { chromium } from 'playwright';
 const worker = await readFile(new URL('../scripts/publication-worker.js', import.meta.url), 'utf8');
 const client = await readFile(new URL('../scripts/page-cache-client.js', import.meta.url), 'utf8');
 const digest = value => createHash('sha256').update(value).digest('hex');
-const page = title => `<!doctype html><title>${title}</title><main>${title}</main>`;
+const page = title => `<!doctype html><title>${title}</title><main><p hidden data-reading-cache-status>Showing a saved copy.</p>${title}</main>`;
 
 test('the reading cache survives a fresh release and leaves live requests authoritative', { timeout: 45_000 }, async t => {
   const files = new Map([
@@ -22,12 +22,14 @@ test('the reading cache survives a fresh release and leaves live requests author
   let retired = false;
   let unavailable = false;
   let holdNext = false;
+  let disconnected = false;
   const hits = [];
   const delivered = [];
   const server = createServer((request, reply) => {
     const url = new URL(request.url, 'http://localhost');
     const path = url.pathname;
     hits.push(request.url);
+    if (disconnected) return request.socket.destroy();
     if (path === '/service-worker.js') {
       reply.setHeader('Content-Type', 'text/javascript');
       if (url.searchParams.has('denied')) {
@@ -145,6 +147,19 @@ test('the reading cache survives a fresh release and leaves live requests author
   const context = await browser.newContext();
   const first = await register(context);
   const second = await context.newPage();
+  const useSavedPage = async visit => {
+    const start = hits.length;
+    disconnected = true;
+    try {
+      const response = await visit();
+      assert.ok(hits.slice(start).includes('/next/'), 'the request reached the disconnected origin');
+      assert.equal(response.fromServiceWorker(), true);
+      assert.equal(await response.headerValue('cache-control'), 'no-store');
+      assert.equal(await second.locator('[data-reading-cache-status]').isVisible(), true);
+    } finally {
+      disconnected = false;
+    }
+  };
   const warm = () => first.evaluate(() => {
     navigator.serviceWorker.controller.postMessage({
       type: 'warm-reading-cache',
@@ -152,13 +167,14 @@ test('the reading cache survives a fresh release and leaves live requests author
         .map(([url, priority]) => ({ url, priority })),
     });
   });
-  const cached = () => first.evaluate(async () => {
+  const cacheEntries = () => first.evaluate(async () => {
     const cache = await caches.open('gazette-reading//');
-    return (await cache.keys()).map(request => {
-      const url = new URL(request.url);
-      return [url.pathname, url.searchParams.get('gazette-content')];
-    });
+    return (await cache.keys()).map(request => request.url);
   });
+  const entriesWith = async parameter => (await cacheEntries()).map(address => new URL(address))
+    .filter(url => url.searchParams.has(parameter))
+    .map(url => [url.pathname, url.searchParams.get(parameter)]);
+  const cached = () => entriesWith('gazette-content');
   const until = async predicate => {
     for (let attempt = 0; attempt < 100; attempt++) {
       if (await predicate()) return;
@@ -179,24 +195,24 @@ test('the reading cache survives a fresh release and leaves live requests author
   await has('/first/', digest(files.get('/first/')));
   assert.equal(hits.includes('/with-query/?q=one'), false);
   await first.goto(base + '/next/');
+  assert.equal(await first.locator('[data-reading-cache-status]').isHidden(), true);
   await first.goBack({ waitUntil: 'commit' });
   assert.equal(await first.title(), 'First');
   await first.goForward({ waitUntil: 'commit' });
   assert.equal(await first.title(), 'Next');
   assert.equal(await transfer('Worker on, warm', openNext(second)), 0);
-  await context.setOffline(true);
-  await second.goto(base + '/next/');
+  await useSavedPage(() => second.goto(base + '/next/'));
   assert.equal(await second.title(), 'Next');
-  await context.setOffline(false);
 
-  // Wait out the descriptor's short foreground revalidation interval.
-  await new Promise(resolve => setTimeout(resolve, 15_050));
+  // A release can change between consecutive navigations.
   files.set('/next/', page('Next revision'));
   files.delete('/removed/');
   mixed = true;
   await second.goto(base + '/next/');
   assert.equal(await second.title(), 'Mixed edge');
-  await until(async () => (await cached()).every(([path]) => path !== '/removed/'));
+  await until(async () => (await entriesWith('gazette-withdrawn'))
+    .some(([path, hash]) => path === '/next/' && hash === digest(files.get('/next/'))));
+  assert.ok((await cached()).every(([path]) => path !== '/removed/'));
   assert.deepEqual((await cached()).filter(([path]) => path === '/next/'), []);
   assert.ok((await cached()).some(([path, hash]) => path === '/first/' && hash === digest(files.get('/first/'))));
   mixed = false;
@@ -208,10 +224,12 @@ test('the reading cache survives a fresh release and leaves live requests author
   await second.reload();
   assert.equal(await second.title(), 'Next revision');
   await has('/next/', digest(files.get('/next/')));
+  await until(async () => (await entriesWith('gazette-withdrawn')).every(([path]) => path !== '/next/'));
+  await useSavedPage(() => second.reload());
+  assert.equal(await second.title(), 'Next revision');
   const removed = await second.goto(base + '/removed/');
   assert.equal(removed.status(), 404);
   retired = true;
-  await new Promise(resolve => setTimeout(resolve, 15_050));
   await second.goto(base + '/first/');
   await until(() => first.evaluate(async () => !(await navigator.serviceWorker.getRegistration())));
   assert.equal(await first.evaluate(async () => (await caches.keys()).includes('gazette-reading//')), false);

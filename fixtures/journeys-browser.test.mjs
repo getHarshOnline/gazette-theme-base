@@ -13,6 +13,10 @@ test(
   async () => {
     let origin;
     const enquiryVisits = [];
+    const newsletter = {
+      url: "https://newsletter.example/",
+      label: "Newsletter",
+    };
     const server = await listen((request, response) => {
       const url = new URL(request.url, origin);
       const second = url.pathname === "/second/";
@@ -41,7 +45,7 @@ test(
         : 'data-gazette-destination-site="site:example" data-gazette-destination-content="content:second"';
       response.setHeader("Content-Type", "text/html; charset=utf-8");
       response.end(
-        `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width"><link rel="canonical" href="${origin}${second ? "/second/" : "/"}"><style>body{margin:16px;font:16px sans-serif}pre{white-space:pre-wrap;overflow-x:visible}a{display:inline-block;padding:8px}</style></head><body><header class="frame__header"><nav class="frame__nav"><a href="${second ? "/" : "/second/"}" ${binding}>Other page</a></nav></header><main><h1>${second ? "Second" : "First"}</h1><details class="reading-orientation__journey"><summary>Reading sequence</summary><nav aria-label="Reading sequence: Example"><ol class="reading-chapters"><li>${second ? '<a href="/">First</a>' : '<span aria-current="page">First</span>'}</li><li>${second ? '<span aria-current="page">Second</span>' : '<a href="/second/">Second</a>'}</li></ol>${second ? '<a href="/" rel="prev">Previous</a>' : '<a href="/second/" rel="next">Next</a>'}</nav></details><details><summary>More information</summary><p>A complete native account.</p></details><pre><code>const result = 1;</code></pre><div class="publication-body"><form><fieldset><legend>Example controls</legend><label>Count <input id="count" type="number" min="0" max="2" value="1"></label><button type="reset">Restore</button></fieldset></form></div></main>${enquiry}</body></html>`,
+        `<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width"><link rel="canonical" href="${origin}${second ? "/second/" : "/"}"><style>body{margin:16px;font:16px sans-serif}pre{white-space:pre-wrap;overflow-x:visible}a{display:inline-block;padding:8px}</style></head><body><header class="frame__header"><nav class="frame__nav"><a href="${second ? "/" : "/second/"}" ${binding}>Other page</a><a href="${newsletter.url}" rel="external" data-gazette-destination-kind="external">${newsletter.label}</a></nav></header><main><h1>${second ? "Second" : "First"}</h1><details class="reading-orientation__journey"><summary>Reading sequence</summary><nav aria-label="Reading sequence: Example"><ol class="reading-chapters"><li>${second ? '<a href="/">First</a>' : '<span aria-current="page">First</span>'}</li><li>${second ? '<span aria-current="page">Second</span>' : '<a href="/second/">Second</a>'}</li></ol>${second ? '<a href="/" rel="prev">Previous</a>' : '<a href="/second/" rel="next">Next</a>'}</nav></details><details><summary>More information</summary><p>A complete native account.</p></details><pre><code>const result = 1;</code></pre><div class="publication-body"><form><fieldset><legend>Example controls</legend><label>Count <input id="count" type="number" min="0" max="2" value="1"></label><button type="reset">Restore</button></fieldset></form></div></main>${enquiry}</body></html>`,
       );
     });
     origin = server.origin;
@@ -57,6 +61,7 @@ test(
         mode: "light",
         motion: "reduce",
         authoredControls: true,
+        externalNavigation: [newsletter],
       };
       const options = { out, timeoutMs: 15000, allowedOrigins: [origin] };
       for (const suite of ["interactions", "nojs", "print"]) {
@@ -68,6 +73,12 @@ test(
             2,
           );
         if (suite === "interactions") {
+          const external = row.tests.find(
+            (check) => check.id === "navigation:external",
+          );
+          assert.equal(external.state, "passed");
+          assert.deepEqual(external.destinations, [newsletter]);
+          assert.deepEqual(row.blockedRequests, []);
           assert.equal(row.inventory.figureControls, 2);
           const number = row.tests.find((test) => test.control === "count");
           assert.equal(number.value, "2");
@@ -87,6 +98,20 @@ test(
             2,
           );
       }
+      const wrong = {
+        ...item,
+        externalNavigation: [
+          { ...newsletter, url: "https://different.example/" },
+        ],
+      };
+      const mismatched = await runCase(browser, wrong, "interactions", options);
+      assert.equal(mismatched.state, "failed");
+      assert.match(
+        mismatched.tests.find((check) => check.id === "navigation:external")
+          .reason,
+        /differs/,
+      );
+      assert.deepEqual(mismatched.blockedRequests, []);
     } finally {
       await browser?.close();
       await server.close();

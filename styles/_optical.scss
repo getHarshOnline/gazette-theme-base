@@ -1,8 +1,8 @@
 // Shared contour for optical planes; callers own padding, type and contextual depth.
-// Commands use the world's dark register. Media keeps the page's selected
-// palette so moving a live drawing does not change its colours.
+// Commands use the world's dark register. Media and Settings use the page
+// palette so a live drawing and the chosen theme stay consistent.
 @mixin command-register {
-  &:not(:has(> [data-tenant='media']:not([hidden]))) {
+  &:not(:has(> :is([data-tenant='media'],[data-tenant='settings']):not([hidden]))) {
     color-scheme: dark;
     --color-paper: var(--world-dark-metal); --color-ink: var(--world-dark-on-metal);
     --color-sheet: var(--world-dark-sheet); --color-tint: var(--world-dark-tint);

@@ -8,6 +8,7 @@
 {% import "base/macros/reading-items.html" as reading_items %}
 {%- import "base/macros/page_mode.html" as frame -%}
 {%- import "base/macros/links.html" as links -%}
+{%- import "base/macros/footer-link.html" as footer -%}
 {% set product_entrance = project_resources is defined and project_resources %}
 {% set publication_metadata = site.metadata | default(value=false) %}
 <!doctype html>
@@ -24,7 +25,16 @@
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="{{ presentation.browser_theme_colors.light }}">
   <meta name="theme-color" media="(prefers-color-scheme: dark)" content="{{ presentation.browser_theme_colors.dark }}">
   {% endif %}
-  <title>{{ content.title }}</title>
+  {% set title_copy = presentation.chrome.regions | default(value=false) %}
+  {% set title_suffix = "" %}
+  {% if publication_metadata and title_copy %}
+    {% set suffixed_titles = title_copy | get(key="base:title-site-name-titles", default="") | split(pat=";") %}
+    {% if content.title in suffixed_titles %}
+      {% set title_separator = title_copy | get(key="base:title-site-name-separator", default="") %}
+      {% set title_suffix = [title_separator, publication_metadata.brand.name] | join(sep="") %}
+    {% endif %}
+  {% endif %}
+  <title>{{ content.title }}{{ title_suffix }}</title>
   {% if presentation.chrome is defined %}
     {% for item in presentation.chrome.footer %}
       {% if item.key is defined and item.key == "base:generator-credit" %}
@@ -95,12 +105,17 @@
     {% set section_title = "" %}
     {% if not reading_page and publication_metadata and publication_metadata.home is defined and publication_metadata.home.id != content.id and presentation.chrome is defined and presentation.chrome.navigation is defined %}
       {% for item in presentation.chrome.navigation %}
-        {% if item.destination.content.id == content.id and item.destination.content.site == serving_site %}{% set_global section_title = item.label %}{% endif %}
+        {% if item.destination.content is defined and item.destination.content.id == content.id and item.destination.content.site == serving_site %}{% set_global section_title = item.label %}{% endif %}
       {% endfor %}
       {% if not section_title and content.structure.kind == "page" and content.structure.family.kind == "index" %}{% set section_title = content.title %}{% endif %}
     {% endif %}
   {% include "base/partials/header.html" %}
   <main id="main" tabindex="-1" data-structure="{{ content.structure.kind }}"{% if section_title %} data-section-title="{{ section_title }}"{% endif %}{% if content.structure.kind == "page" %} data-family="{{ content.structure.family.kind }}"{% endif %}{% if selection_surface %} data-selection-scope{% endif %}>
+    {% set saved_page_status = "Showing a saved copy. Reload when you’re back online." %}
+    {% if presentation.chrome is defined and presentation.chrome.regions is defined %}
+    {% set_global saved_page_status = presentation.chrome.regions | get(key="base:reading-cache-status", default=saved_page_status) %}
+    {% endif %}
+    <p hidden data-reading-cache-status>{{ saved_page_status }}</p>
     {% if presentation.chrome is defined and presentation.chrome.regions is defined %}
     {% set overflow_label = presentation.chrome.regions | get(key="base:reading-overflow", default="") %}
     {% if overflow_label %}<span id="reading-overflow-label" hidden>{{ overflow_label }}</span>{% endif %}

@@ -36,7 +36,11 @@ class Links(HTMLParser):
         if tag == "link" and attrs.get("rel") == "alternate":
             self.head.append(attrs)
         if tag == "a":
-            self.current = {**attrs, "text": "", "in_footer": self.in_footer}
+            self.current = {**attrs, "text": "", "in_footer": self.in_footer, "icons": [], "icon_labels": []}
+        if tag == "svg" and self.current is not None:
+            self.current["icons"].append(attrs)
+        if tag == "span" and self.current is not None and attrs.get("class") == "frame__footer-icon-label":
+            self.current["icon_labels"].append(attrs)
 
     def handle_data(self, text):
         if self.current is not None:
@@ -48,6 +52,15 @@ class Links(HTMLParser):
         if tag == "a" and self.current is not None:
             self.links.append(self.current)
             self.current = None
+
+
+def check_footer_icon(link):
+    assert link["aria-label"] and link["text"].strip() == link["aria-label"], link
+    assert [label.get("aria-hidden") for label in link["icon_labels"]] == ["true"], link
+    assert len(link["icons"]) == 1, link
+    icon = link["icons"][0]
+    assert icon["aria-hidden"] == "true" and icon["focusable"] == "false", icon
+    assert icon["fill"] == "currentColor", icon
 
 
 def page(identity, title, route, family, lifecycle="published", published="2026-09-08"):
@@ -140,7 +153,8 @@ def main():
         title = 'Updates <&> "quoted"'
         (content / "home.md").write_text(page("page:home", title, "/", "index"))
         (content / "other.md").write_text(page("page:other", "Another channel", "/other/", "index"))
-        chrome = CHROME + '\n"base:feed-atom"="Atom"\n"base:feed-rss"="RSS"\n"base:feed-json"="JSON Feed"\n'
+        contact_chrome = CHROME + '\n"base:social-github"="GitHub"\n"base:social-rss"="Other profile"\n'
+        chrome = contact_chrome + '\n"base:feed-atom"="Atom"\n"base:feed-rss"="RSS"\n"base:feed-json"="JSON Feed"\n'
         chrome += '\n"base:discovery-sitemap"="Sitemap"\n"base:discovery-llms"="llms.txt"\n'
         cases = [
             ("disabled", False, True, False),
@@ -155,11 +169,18 @@ def main():
             (content / "draft.md").write_text(page("article:draft", "Draft article", "/draft/", "article", "draft"))
             (content / "undated.md").write_text(page("article:undated", "Undated article", "/undated/", "article", published=None))
             base = f"http://127.0.0.1:{free_port()}/review/" if name == "multiple" else "https://example.test/mount/"
-            parts = ['[composition]\ntheme={package="theme:base"}\nnavigation=[{label="Home",destination="page:home"}]', CHROME if name == "unlabelled" else chrome,
+            parts = ['[composition]\ntheme={package="theme:base"}\nnavigation=[{label="Home",destination="page:home"}]', contact_chrome if name == "unlabelled" else chrome,
                      '[[principals]]\nid="person:writer"\nkind="person"\nname="A Writer"',
                      '[[sites]]\nid="site:feeds"\npublisher="person:writer"\ndeployable=false',
+                     '[[accounts]]\nid="account:git"\nplatform="github"\nurl="https://git.example/writer"'
+                     '\n[[accounts]]\nid="account:profile"\nplatform="rss"\nurl="https://profiles.example/writer"',
                      '[[brands]]\nid="brand:feeds"\nname="Neutral publication"',
-                     f'[[brands.publications]]\nsite="site:feeds"\npublic_base_url={json.dumps(base)}\nauthored=[{{source="source:content",target="authored"}}]']
+                     f'[[brands.publications]]\nsite="site:feeds"\npublic_base_url={json.dumps(base)}\nauthored=[{{source="source:content",target="authored"}}]'
+                     '\naccounts=[{id="account:git",shortcut="https://links.example/git"},"account:profile"]',
+                     '[brands.publications.contacts]\ncorrespondence="mail@example.test"']
+            if name != "multiple":
+                parts[-1] += '\ndiscovery="hello@example.test"'
+            contact = "mail@example.test" if name == "multiple" else "hello@example.test"
             if name != "disabled":
                 parts.append('[brands.publications.machine]\nsitemap=true\nmarkdown_alternates={enabled=true,directory_page="index.md",file_page="append-md",media_type="text/markdown",discovery_rel="alternate"}\nllms={enabled=true,description_from="page:home",representation="markdown-alternate",include_human_link=true,sections=[{title="Start",contents=["page:home"]}]}')
             if configured:
@@ -172,7 +193,7 @@ def main():
             parts += ['[[theme_packages]]\npackage="theme:base"\nsource="source:base"\nmanifest="presentation.toml"', '[composition.resources]']
             for identity, filename, use in [("stylesheet:base-tokens", "base.css", "site"), ("stylesheet:physics", "physics.css", "site"), *SHELL_RESOURCES]:
                 parts.append(f'"{identity}"={{state="enabled",resource={{owner={{kind="theme",package="theme:base"}},resource="{identity}"}},output="/assets/{filename}",use="{use}"}}')
-            result = run(args.gazette, ["render-site", "--local", "--site", "site:feeds", "--output-parent", str(stages)], "\n".join(parts))
+            result = run(args.gazette, ["render-site", "--local", "--site", "site:feeds", "--graph-output", "graph/index.html", "--output-parent", str(stages)], "\n".join(parts))
             output = Path(result["directory"])
             emitted = name not in ["disabled", "omitted"]
             if emitted:
@@ -180,35 +201,66 @@ def main():
                     check_payload(output / "updates" / format, format, base, title, eligible)
                 if name == "multiple":
                     check_payload(output / "other-updates.xml", "rss", base, "Another channel", eligible)
-            for filename in ["index.html", "article/index.html"]:
+            for filename in ["index.html", "article/index.html", "graph/index.html", "404.html"]:
                 source = (output / filename).read_text()
                 parsed = Links(source)
+                contact_links = [
+                    link for link in parsed.links
+                    if link["in_footer"] and link.get("data-gazette-destination-kind") == "external"
+                ]
+                assert len(contact_links) == 3, contact_links
+                assert {
+                    link["href"]: link.get("aria-label", link["text"]) for link in contact_links
+                } == {
+                    "mailto:" + contact: "Email", "https://links.example/git": "GitHub",
+                    "https://profiles.example/writer": "Other profile",
+                }, (name, filename, contact_links)
+                for link in contact_links:
+                    assert link.get("rel", "").strip() == "external", link
+                    if link["href"] == "https://profiles.example/writer":
+                        assert not link["icons"], link
+                    else:
+                        check_footer_icon(link)
                 feed_types = {"application/atom+xml", "application/rss+xml", "application/feed+json"}
                 head_feeds = [link for link in parsed.head if link.get("type") in feed_types]
                 footer = [link for link in parsed.links if link["in_footer"] and link.get("rel") == "alternate" and link.get("type") in feed_types]
                 count = (4 if name == "multiple" else 3) if emitted else 0
-                assert len(head_feeds) == count, (name, filename, head_feeds)
+                urls = [link["href"] for link in head_feeds]
+                if filename == "index.html":
+                    emitted_urls = set(urls)
+                if filename in ["index.html", "article/index.html"]:
+                    assert len(head_feeds) == len(set(urls)) == count, (name, filename, head_feeds)
+                    assert set(urls) == emitted_urls, (name, filename, urls)
+                    assert all(link["href"].startswith(base) for link in head_feeds)
+                    assert all((output / link["href"].removeprefix(base)).is_file() for link in head_feeds)
+                    if emitted:
+                        assert {link["type"] for link in head_feeds} == feed_types
+                        assert head_feeds[0]["title"] == title, "authored title altered or escaping broken"
                 assert len(footer) == (0 if name == "unlabelled" else count), (name, filename, footer)
+                if name != "unlabelled":
+                    assert {link["href"] for link in footer} == emitted_urls, "head/footer output disagreement"
                 machine_links = [link for link in parsed.links if link["in_footer"] and link.get("type") in ["application/xml", "text/plain"]]
                 expected = {} if name in ["disabled", "unlabelled"] else {"Sitemap": base + "sitemap.xml", "llms.txt": base + "llms.txt"}
-                assert {link["text"]: link["href"] for link in machine_links} == expected, (name, machine_links)
+                assert {link.get("aria-label", link["text"]): link["href"] for link in machine_links} == expected, (name, machine_links)
+                for link in machine_links:
+                    if link["href"].endswith("/llms.txt"):
+                        check_footer_icon(link)
+                    else:
+                        assert link["text"] == "Sitemap" and not link["icons"], link
                 assert len(machine_links) == len(expected), "duplicate machine entrypoint"
                 assert all((output / link["href"].removeprefix(base)).is_file() for link in machine_links), "footer advertises missing output"
-                urls = [link["href"] for link in head_feeds]
-                assert len(set(urls)) == count, "head duplicates a feed"
-                if name != "unlabelled":
-                    assert {link["href"] for link in footer} == set(urls), "head/footer output disagreement"
-                assert all(link["href"].startswith(base) for link in head_feeds + footer)
-                assert all((output / link["href"].removeprefix(base)).is_file() for link in head_feeds)
                 if emitted:
-                    assert {link["type"] for link in head_feeds} == {"application/atom+xml", "application/rss+xml", "application/feed+json"}
-                    assert head_feeds[0]["title"] == title, "authored title altered or escaping broken"
                     assert '<&> "quoted"' not in source, "unescaped authored attribute"
-                    labels = [link["text"] for link in footer]
+                    labels = [link.get("aria-label", link["text"]) for link in footer]
+                    for link in footer:
+                        if name == "multiple":
+                            assert link["text"] and not link["icons"], link
+                        else:
+                            check_footer_icon(link)
                     assert set(labels) == ({f"{title} · Atom", f"{title} · RSS", f"{title} · JSON Feed", "Another channel · RSS"} if name == "multiple" else (set() if name == "unlabelled" else {"Atom", "RSS", "JSON Feed"})), labels
                 else:
                     assert not (output / "updates").exists(), "omitted output acquired a placeholder"
-        print("PASS: native Atom/RSS/JSON payloads, published dated selection excluding draft and undated articles, exact bodies/authors/dates/identities; Base head/footer MIME and output links; absent/omitted/retained-empty feeds, mounted/local bases, title escaping, multi-channel labels, Sitemap/llms links and missing-label omission")
+        print("PASS: native Atom/RSS/JSON payloads and published selection; Base head/footer MIME and output links; absent/omitted/retained-empty feeds, title escaping and visible multi-channel names; accessible contact, social and discovery icons on home, article, graph and 404")
         print("NOT RUN: live feed readers, deployed URLs or browser visual verification")
     finally:
         shutil.rmtree(work)

@@ -1,7 +1,7 @@
 @mixin recipes {
   // The selected passage carries the world's accent; popup controls use the
   // same action/focus ledger as the rest of the publication.
-  .publication-body ::selection { color: var(--world-light-ink); background: var(--color-signal); }
+  :is(.publication-body,.analytics-banner,[data-analytics-consent]) ::selection { color: var(--world-light-ink); background: var(--color-signal); }
   .selection-assistance {
     --selection-assistance-gap: var(--space-3);
     position: fixed;
@@ -27,7 +27,7 @@
     white-space: nowrap;
   }
   @media (forced-colors: active) {
-    .publication-body ::selection { color: HighlightText; background: Highlight; }
+    :is(.publication-body,.analytics-banner,[data-analytics-consent]) ::selection { color: HighlightText; background: Highlight; }
     .selection-assistance { color: CanvasText; }
     .selection-assistance > .selection-assistance__action {
       border-color: ButtonText;

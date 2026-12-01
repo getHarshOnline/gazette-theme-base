@@ -44,7 +44,7 @@ empty_message = "No results"
 unavailable_message = "Search is unavailable"
 [composition.chrome.shell.settings]
 trigger_label = "Settings"
-title = "Display settings"
+title = "Settings"
 color_mode_label = "Colour mode"
 color_mode_system_label = "System"
 color_mode_light_label = "Light"
@@ -792,7 +792,11 @@ def verify(output, base_url="https://example.test/mount/", model=None, namespace
     assert 'id="publication-navigation"' in first and 'aria-controls="publication-navigation publication-tools"' in first
     assert 'frame__footer-nav' not in first
     footer = region(first, "frame__footer", "footer")
-    assert any(link.get("href") == "mailto:hello@example.test" and link["text"] == "Email" and link.get("data-gazette-destination-kind") == "external" for link in native_links(footer))
+    assert any(
+        link.get("href") == "mailto:hello@example.test" and link.get("aria-label") == "Email"
+        and link["text"].strip() == "Email" and link.get("data-gazette-destination-kind") == "external"
+        for link in native_links(footer)
+    )
     assert footer.count('href="mailto:') == 1
     assert 'Rights Organization' in footer and '©' in footer and 'Publisher Person' not in footer
     assert 'Made with' in footer and 'using' in footer and '>Generator</a>' in footer
@@ -1894,18 +1898,19 @@ build = { kind = "raster-image", entry = "images/fixture-link-preview.png", inpu
                             assert 'datetime="2026-' in entry and 'Writer One &amp; Co' in entry
                     assert native.count('<h1') == 1
                     assert '<title>' in native and 'page-identity' not in native
-                    assert 'listing-controls--top' in native and 'listing-controls--bottom' in native
-                    assert native.index('listing-controls--top') < native.index('class="reading-list"') < native.index('listing-controls--bottom')
+                    assert native.count('class="listing-pagination"') == 1
+                    assert 'listing-controls--bottom' not in native
+                    assert native.index('listing-controls--top') < native.index('class="listing-pagination"') < native.index('class="reading-list"')
                     controls = [link for link in native_links(native) if "listing-control" in link.get("class", "").split()]
                     current_pages = [link for link in controls if link.get("aria-current") == "page"]
-                    assert len(current_pages) == 2 and all(link["text"] == str(page_number) for link in current_pages)
+                    assert [link["text"] for link in current_pages] == [str(page_number)]
                     current_sorts = [link for link in controls if link.get("aria-current") == "true"]
                     assert len(current_sorts) == 1
                     assert all(link["text"] == ("Latest" if variant == "descending" else "Oldest") for link in current_sorts)
                     sort_targets = {link["text"]: link["href"] for link in controls if link["text"] in ("Latest", "Oldest")}
                     assert sort_targets == {"Latest": base_url + "other/", "Oldest": base_url + "other/oldest/"}
                     number_links = [link for link in controls if link["text"].isdigit()]
-                    assert 2 <= len(number_links) <= 14  # Two bounded native navigation windows.
+                    assert 2 <= len(number_links) <= 7
                 assert len(targets) == len(set(targets)), "pagination repeated an article"
                 featured = base_url + "scale-099/"
                 assert featured not in targets, "the featured article is not repeated in the deck"
@@ -1918,7 +1923,7 @@ build = { kind = "raster-image", entry = "images/fixture-link-preview.png", inpu
                 assert 'listing-pagination__gap' in index_files[0].read_text()
                 order_targets[variant] = targets
             assert set(order_targets["ascending"]) == set(order_targets["descending"])
-            print("PASS:100 varied-date articles,15 per page, whole-corpus Latest/Oldest order, unique membership, paired native controls and bounded page windows")
+            print("PASS:100 varied-date articles,15 per page, whole-corpus Latest/Oldest order, unique membership, one native pager and bounded page windows")
             print("scale output:", scaled_output)
 
     finally:

@@ -1,5 +1,7 @@
 /** Exercise a reading page and measure the browser callbacks during each scroll. */
 
+import { keepAnalyticsOff } from '../lib/browser.mjs';
+
 function begin(label) {
   const started = performance.mark(label + ': start').startTime;
   const intervals = [];
@@ -77,6 +79,7 @@ async function search(page, scenario, timeout) {
 export async function readPage(page, cdp, options, target) {
   const { probe } = target;
   const phases = [];
+  await keepAnalyticsOff(page, options.timeoutMs);
   const reading = await page.evaluate(() => {
     const before = performance.mark('Reading page ready').startTime;
     return { before, scrollable: document.documentElement.scrollHeight > innerHeight + 16 };

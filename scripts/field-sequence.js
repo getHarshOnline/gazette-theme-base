@@ -93,6 +93,7 @@ export function mountFieldSequence({ element, field, pixelRatio, createRenderer,
         const t=clamp((age-values['note-delay']-k*values['note-stagger'])/values['note-duration']);
         const ease=1-Math.pow(1-t,4);
         note.style.opacity=String(ease);note.style.transform=`translateY(${(1-ease)*values['note-lift']}px)`;
+        note.inert=saved.get(note).inert||ease===0;
       });
     });
     if(state.index===sections.length-1){

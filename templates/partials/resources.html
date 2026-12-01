@@ -29,14 +29,21 @@
   {% set worker_url = false %}
   {% set cache_client = false %}
   {% set search_worker = false %}
+  {% set analytics_client = false %}
+  {% set analytics = false %}
+  {% if presentation.capabilities is defined %}
+    {% set analytics = presentation.capabilities | get(key="publication.analytics/v1", default=false) %}
+  {% endif %}
+  {% set analytics_active = analytics and analytics.state == "available" and content.id is defined and route.canonical_url is defined %}
   {% for resource in presentation.theme_resources %}
     {% if resource.id == "module:publication-worker" %}{% set_global worker_url = resource.url %}{% endif %}
     {% if resource.id == "module:page-cache-client" %}{% set_global cache_client = resource.url %}{% endif %}
     {% if resource.id == "module:search-worker" %}{% set_global search_worker = resource.url %}{% endif %}
+    {% if resource.id == "module:analytics-consent" %}{% set_global analytics_client = resource.url %}{% endif %}
   {% endfor %}
   {% set full_search = presentation.search is defined and presentation.search.page is defined and content.id is defined and presentation.search.page.content.id == content.id %}
   {% set cache_enabled = false %}
-  {% for output in presentation.discovery %}
+  {% for output in presentation.discovery | default(value=[]) %}
     {% if output.kind == "page-cache" %}{% set_global cache_enabled = worker_url and cache_client %}{% endif %}
   {% endfor %}
   {% if presentation.browser_modules is defined %}
@@ -49,10 +56,11 @@
     {% endif %}
     {# Modules no reader sees at first paint wait behind page images, text and the scene modules that reveal them. #}
     {% set background_modules = ["/analytics-consent.js", "/analytics-sdk.js", "/enquiry-context.js", "/webmcp.js", "/webmcp-sdk.js"] %}
+    {% set analytics_sdk = presentation.browser_modules.import_map.imports | get(key="@base/analytics", default=false) %}
     {% for preload in presentation.browser_modules.preloads %}
       {% set_global background = false %}
       {% for ending in background_modules %}{% if preload.url is ending_with(ending) %}{% set_global background = true %}{% endif %}{% endfor %}
-      {% if preload.url != worker_url and preload.url != cache_client and preload.url != search_worker %}
+      {% if preload.url != worker_url and preload.url != cache_client and preload.url != search_worker and (analytics_active or (preload.url != analytics_client and preload.url != analytics_sdk)) %}
   <link rel="modulepreload" href="{{ preload.url }}"{% if background %} fetchpriority="low"{% endif %}>
       {% endif %}
     {% endfor %}
@@ -73,7 +81,7 @@
     {% endif %}
     {% if not enquiry_destination %}
       {% for item in presentation.chrome.footer %}
-        {% if item.key is defined and item.key == "base:services" %}{% set_global enquiry_destination = item.destination %}{% endif %}
+        {% if item.destination.content is defined and item.key is defined and item.key == "base:services" %}{% set_global enquiry_destination = item.destination %}{% endif %}
       {% endfor %}
     {% endif %}
   {% endif %}
@@ -84,10 +92,7 @@
   {% if presentation.webmcp is defined and presentation.webmcp %}
     {% set_global every_page_modules = every_page_modules | concat(with="module:webmcp") %}
   {% endif %}
-  {% if presentation.capabilities is defined %}
-    {% set analytics = presentation.capabilities | get(key="publication.analytics/v1", default=false) %}
-    {% if analytics and analytics.state == "available" and content.id is defined and route.canonical_url is defined %}{% set_global every_page_modules = every_page_modules | concat(with="module:analytics-consent") %}{% endif %}
-  {% endif %}
+  {% if analytics_active %}{% set_global every_page_modules = every_page_modules | concat(with="module:analytics-consent") %}{% endif %}
   {# The shell keeps its place in the module queue. The others run whenever they arrive, so a late one never holds back the scene modules after it; each waits for the document itself or reads a binding written above. #}
   {% for resource in presentation.theme_resources %}
     {% if resource.kind == "browser-module" and resource.id in every_page_modules %}

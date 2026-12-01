@@ -10,6 +10,18 @@ export async function launch() {
   return chromium.launch({ headless: true, timeout: 15000 });
 }
 
+export async function keepAnalyticsOff(page, timeout) {
+  const configured = await page.evaluate(() => Boolean(
+    document.querySelector('[data-analytics-binding]') ||
+    document.getElementById('publication-dialog')?.content.querySelector('[data-analytics-binding]')
+  ));
+  if (!configured) return false;
+  const notice = page.locator('[data-analytics-banner]');
+  await notice.locator('button[data-analytics-choice="decline"]').click({ timeout });
+  await notice.waitFor({ state: 'hidden', timeout });
+  return true;
+}
+
 /**
  * Run Pale's capture tool with Base's Playwright. Resolves with the child's exit
  * code and signal; a spawn failure rejects. `timeoutMs` stops a capture that overruns.

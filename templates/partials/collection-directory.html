@@ -1,6 +1,9 @@
 {% import "base/macros/decks.html" as decks %}
 {% if listing is defined and listing %}
 {% set copy = presentation.chrome.regions | default(value=false) %}
+{% if listing.items %}
+{{ invitations::newsletter(copy=copy, placement="newsletter-collection") }}
+{% endif %}
 {% set controls_position = 'top' %}
 {% include "base/partials/listing-controls.html" %}
 {% set autoplay = listing.items | length > 3 %}

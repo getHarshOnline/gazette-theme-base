@@ -53,7 +53,17 @@
 {% if article_listing and listing_copy %}
   {{ carousel_controls::render(prefix="article-listing",action="depth",previous=listing_copy | get(key="base:list-previous",default=""),next=listing_copy | get(key="base:list-next",default=""),label=listing.title) }}
 {% endif %}
+{% if article_listing %}
+</section>
+{% else %}
 {% set controls_position = 'bottom' %}
 {% include "base/partials/listing-controls.html" %}
-{% if article_listing %}</section>{% endif %}
+{% endif %}
+
+{% if article_listing and listing_copy and listing.variant == 'primary' and listing.page_number == 1 %}
+  {% set newsletter_index = listing_copy | get(key='base:listing-newsletter-index', default='') %}
+  {% if listing.content == newsletter_index %}
+    {{ invitations::newsletter(copy=listing_copy, placement="newsletter-blog") }}
+  {% endif %}
+{% endif %}
 {% endif %}

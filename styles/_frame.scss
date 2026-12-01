@@ -37,6 +37,14 @@
 }
 
 @mixin footer {
+  [data-reading-cache-status]:not([hidden]) {
+    margin: var(--space-4) auto;
+    padding-inline: var(--space-4);
+    max-inline-size: var(--layout-field-max);
+    text-align: center;
+    font-size: var(--type-size-meta);
+  }
+
   .frame__footer { padding: var(--space-5) var(--space-6); border-block-start: 0; }
   // Worlds mark the footer with a fill, which forced colours flattens to Canvas; a rule restores the boundary.
   @media (forced-colors: active) { .frame__footer { border-block-start: var(--stroke-hair) solid CanvasText; } }
@@ -55,22 +63,70 @@
   .frame__footer-description { margin: 0; @include typography.reading-face(); font-size: var(--type-size-meta); line-height: var(--type-line-height-body); text-transform: none; text-wrap: pretty; }
   .frame__footer-social a,.frame__footer-supporting a { @include typography.reading-face(); font-size: var(--type-size-meta); text-transform: none; }
   .frame__footer .frame__footer-social,.frame__footer .frame__footer-supporting { display: flex; flex-wrap: wrap; justify-content: end; align-content: start; gap: var(--space-2) var(--space-3); margin: 0; }
-  @media (hover: hover) and (pointer: fine) { .frame__footer a:hover { color: inherit; text-decoration: underline; } }
-  .services-invitation { display: flex; flex-wrap: wrap; align-items: center; text-align: start; gap: var(--space-3) var(--space-5); margin: 0; }
-  .services-invitation h2 { @include typography.reading-face($weight: var(--type-weight-reading)); margin: 0; font-size: var(--type-size-body); line-height: var(--type-line-height-body); }
-  .services-closing { margin-block-start: var(--space-section); }
+  .frame__footer a.frame__footer-icon {
+    display: inline-grid;
+    place-items: center;
+    gap: var(--space-1);
+    min-inline-size: var(--target-project);
+    padding: var(--space-1);
+    border-radius: var(--radius-control);
+    color: inherit;
+  }
+  .frame__footer-icon svg { inline-size: var(--type-size-body); block-size: var(--type-size-body); }
+  .frame__footer-icon-label {
+    font-size: var(--type-size-meta);
+    line-height: var(--type-line-height-heading);
+    text-align: center;
+  }
+  @media screen and (scripting: enabled) and (hover: hover) and (pointer: fine) {
+    .frame__footer a.frame__footer-icon { position: relative; padding: 0; }
+    .frame__footer-icon-label {
+      position: absolute;
+      z-index: 2;
+      inset-block-end: calc(100% + var(--space-1));
+      inset-inline-start: 50%;
+      translate: -50% 0;
+      inline-size: max-content;
+      max-inline-size: 14ch;
+      padding: var(--space-1) var(--space-2);
+      border: var(--stroke-hair) solid var(--color-line);
+      border-radius: var(--control-radius,var(--radius-control));
+      background: var(--color-paper);
+      color: var(--color-ink);
+      visibility: hidden;
+    }
+    [dir='rtl'] .frame__footer-icon-label { translate: 50% 0; }
+    .frame__footer-icon-label::after {
+      position: absolute;
+      inset: 100% 0 auto;
+      block-size: var(--space-1);
+      content: '';
+    }
+    .frame__footer-icon:not(.frame__footer-icon--dismissed):is(:hover,:focus-visible) .frame__footer-icon-label { visibility: visible; }
+    @media (forced-colors: active) {
+      .frame__footer-icon-label { background: Canvas; color: CanvasText; border-color: CanvasText; }
+    }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .frame__footer a:hover { color: inherit; text-decoration: underline; }
+    .frame__footer-icon:hover { background: color-mix(in oklab,currentColor calc(var(--color-state-hover) * 100%),transparent); }
+  }
+  .services-invitation,.newsletter-invitation { display: flex; flex-wrap: wrap; align-items: center; text-align: start; gap: var(--space-3) var(--space-5); margin: 0; }
+  .services-invitation h2,.newsletter-invitation h2 { @include typography.reading-face($weight: var(--type-weight-reading)); margin: 0; font-size: var(--type-size-body); line-height: var(--type-line-height-body); }
+  .services-closing,.newsletter-closing { margin-block-start: var(--space-section); }
   @media screen {
     :root[data-footer-treatment='colophon'] main:has(> .services-closing:last-child) { padding-block-end: var(--space-5); }
   }
-  .services-closing .services-invitation { flex-direction: column; align-items: center; text-align: center; gap: var(--space-4); }
-  .services-closing .services-invitation > h2 { @include typography.display-face(); font-size: var(--type-size-h2); line-height: var(--type-line-height-heading); }
+  .services-closing .services-invitation,.newsletter-invitation { flex-direction: column; align-items: center; text-align: center; gap: var(--space-4); }
+  .services-closing .services-invitation > h2,.newsletter-invitation > h2 { @include typography.display-face(); font-size: var(--type-size-h2); line-height: var(--type-line-height-heading); }
+  .newsletter-invitation > .about-copy { max-inline-size: var(--layout-measure); }
   @media (width < layout.$layout-breakpoint-navigation) {
     .frame__footer { padding-inline: var(--space-5); }
     .frame__footer-main { grid-template-columns: minmax(0,1fr); gap: var(--space-5); }
     .frame__footer-main > div > * { grid-column: 1; grid-row: auto; }
     .frame__footer-copyright,.frame__footer-credit { text-align: start; }
     .frame__footer .frame__footer-social,.frame__footer .frame__footer-supporting { justify-content: start; }
-    .services-closing { margin-block-start: var(--space-7); }
+    .services-closing,.newsletter-closing { margin-block-start: var(--space-7); }
   }
   @media (width >= layout.$layout-breakpoint-navigation) {
     :root:not([data-page-mode='home']) .frame__header {

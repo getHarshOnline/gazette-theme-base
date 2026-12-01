@@ -3,7 +3,7 @@
 {% macro trail(items,locations,chrome,source) %}
 {% set label = chrome.regions | get(key="base:reading-context", default="") %}
 {% set_global primary_urls = [] %}
-{% for entry in chrome.navigation %}{% set_global primary_urls = primary_urls | concat(with=entry.destination.route.url) %}{% endfor %}
+{% for entry in chrome.navigation %}{% if entry.destination.route is defined %}{% set_global primary_urls = primary_urls | concat(with=entry.destination.route.url) %}{% endif %}{% endfor %}
 {% set_global ancestry = [] %}
 {% for item in items %}{% if not item.route or item.route.url not in primary_urls %}{% set_global ancestry = ancestry | concat(with=item) %}{% endif %}{% endfor %}
 {% set_global returns = [] %}

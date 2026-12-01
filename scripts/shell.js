@@ -26,6 +26,21 @@ mountFolderCards();
 mountDiscoveryExplorers();
 mountArticleListings();
 mountSelectionAssistance();
+const footerIconLinks = document.querySelectorAll('.frame__footer-icon');
+if (footerIconLinks.length) {
+  const dismissed = 'frame__footer-icon--dismissed';
+  for (const link of footerIconLinks) {
+    const reveal = () => link.classList.remove(dismissed);
+    link.addEventListener('pointerenter', reveal);
+    link.addEventListener('focus', reveal);
+  }
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || event.defaultPrevented) return;
+    for (const link of footerIconLinks) {
+      if (link.matches(':hover,:focus-visible')) link.classList.add(dismissed);
+    }
+  });
+}
 document.querySelectorAll('[data-search-shortcut]').forEach(hint => {
   hint.textContent = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform || '') ? '⌘ K' : 'Ctrl K';
   const trigger = hint.parentNode;
@@ -338,7 +353,8 @@ if (shell) {
       mediaReturn = null;
       shell.setAttribute('data-shell-state', 'closed');
       if (!restoreFocus) return;
-      const returnTo = origin?.isConnected && origin.getClientRects().length ? origin : menu;
+      const settingsTrigger = shell.querySelector('[data-command-trigger="settings"]');
+      const returnTo = [origin, menu, settingsTrigger].find(control => control?.isConnected && control.getClientRects().length);
       returnTo?.focus({ preventScroll: true });
     });
   }

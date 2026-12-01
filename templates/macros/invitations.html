@@ -17,6 +17,24 @@
 {% endif %}
 {% endmacro services %}
 
+{% macro newsletter(body="", copy=false, placement="") %}
+{% set url = "" %}
+{% set label = "" %}
+{% if copy %}
+  {% set url = copy | get(key="base:newsletter-url", default="") %}
+  {% set label = copy | get(key="base:newsletter-action", default="") %}
+{% endif %}
+{% if body or (label and url is starting_with("https://")) %}
+<div class="newsletter-closing">
+  <section class="focus-reveal focus-reveal--centred" data-focus-reveal data-focus-mode="once">
+    <div class="newsletter-invitation focus-reveal__content">
+      {% if body %}{{ body | safe }}{% else %}<a class="control control--primary" href="{{ url }}"{% if placement %} data-analytics-action="{{ placement }}"{% endif %} {{ links::attributes(copy=copy, kind="external", new_tab=true) }}>{{ label }}</a>{% endif %}
+    </div>
+  </section>
+</div>
+{% endif %}
+{% endmacro newsletter %}
+
 {# Link to the supplied choice using its href, label and description; copy supplies the external-link description and rail selects the compact control form. #}
 {% macro preferred_source(choice, copy=false, rail=false) %}
 {# The description reaches every reader through aria-describedby; a hover-only title would not. #}

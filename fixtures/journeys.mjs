@@ -5,7 +5,7 @@ import { resolve, dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { createHash } from "node:crypto";
 import { runCase } from "./journeys/case.mjs";
-import { must } from "./journeys/support.mjs";
+import { must, normal } from "./journeys/support.mjs";
 import { httpURL, integers, readOptions } from "./lib/args.mjs";
 import { launch, runPale } from "./lib/browser.mjs";
 import { profilePage, failedCapture, profiles } from "./profile.mjs";
@@ -148,6 +148,27 @@ export function journeyManifest(input) {
         "figures must contain CSS selectors.",
       );
     if (route.canonical) httpURL(route.canonical);
+    let externalNavigation;
+    if (route.externalNavigation !== undefined) {
+      must(
+        Array.isArray(route.externalNavigation),
+        "External navigation must be a list.",
+      );
+      externalNavigation = route.externalNavigation.map((link) => {
+        must(
+          typeof link?.url === "string" &&
+            typeof link.label === "string" &&
+            normal(link.label),
+          "External navigation requires a URL and label.",
+        );
+        const destination = httpURL(link.url);
+        must(
+          new URL(destination).protocol === "https:",
+          "External navigation requires HTTPS.",
+        );
+        return { url: destination, label: normal(link.label) };
+      });
+    }
     must(
       !route.checks,
       "Run world/content-specific checks in their owning repository; check modules are not loaded here.",
@@ -174,7 +195,12 @@ export function journeyManifest(input) {
           ),
         "films require sceneIndex, film recipe and progress.",
       );
-    return { ...route, url, kind: route.kind ?? "page" };
+    return {
+      ...route,
+      ...(externalNavigation && { externalNavigation }),
+      url,
+      kind: route.kind ?? "page",
+    };
   });
   must(
     new Set(routes.map((route) => route.url)).size === routes.length,
