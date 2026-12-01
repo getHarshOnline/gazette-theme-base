@@ -28,7 +28,7 @@
 <div class="newsletter-closing">
   <section class="focus-reveal focus-reveal--centred" data-focus-reveal data-focus-mode="once">
     <div class="newsletter-invitation focus-reveal__content">
-      {% if body %}{{ body | safe }}{% else %}<a class="control control--primary" href="{{ url }}"{% if placement %} data-analytics-action="{{ placement }}"{% endif %} {{ links::attributes(copy=copy, kind="external", new_tab=true) }}>{{ label }}</a>{% endif %}
+      {% if body %}{{ body | safe }}{% else %}<a class="control control--primary" href="{{ links::newsletter_href(copy=copy, placement=placement) }}"{% if placement %} data-analytics-action="{{ placement }}"{% endif %} {{ links::attributes(copy=copy, kind="external", new_tab=true) }}>{{ label }}</a>{% endif %}
     </div>
   </section>
 </div>

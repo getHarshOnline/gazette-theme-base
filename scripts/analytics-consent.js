@@ -1,4 +1,75 @@
 import { createAnalytics } from '@base/analytics';
+import { readEnquiryContext } from '@base/enquiry-context';
+
+const label = /^[a-z][a-z0-9_-]{0,63}$/;
+const enquiryEntrances = new Set(['services-footer', 'services-invitation', 'services-link']);
+const enquiryPlacements = new Set(['enquiry-email-primary', 'enquiry-email-secondary']);
+const hostLabel = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
+function publicHost(address, base) {
+  try {
+    const url = new URL(address, base);
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.port) return null;
+    const host = url.hostname;
+    const parts = host.split('.');
+    if (host.length > 253 || parts.length < 2 || !parts.every(part => hostLabel.test(part))
+        || !/^[a-z]/.test(parts.at(-1)) || ['example', 'internal', 'invalid', 'local', 'localhost', 'test'].includes(parts.at(-1))) return null;
+    return host;
+  } catch { return null; }
+}
+
+function declaredHosts(value) {
+  const hosts = [];
+  if (typeof value !== 'string') return hosts;
+  for (const entry of value.split(/,\s*/)) {
+    const pair = entry.split('=');
+    if (pair.length !== 2) continue;
+    const [key, host] = pair;
+    if (host && key && publicHost(`https://${host}/`) === host) hosts.push([key, host]);
+  }
+  return hosts;
+}
+
+function referringDomain(address, currentHost, sites, declared) {
+  const host = publicHost(address);
+  if (!host || host === currentHost || [...sites.values()].includes(host) || typeof declared !== 'string') return null;
+  const roots = declared.split(/,\s*/).filter(root => root && publicHost(`https://${root}/`) === root);
+  return roots.sort((a, b) => b.length - a.length)
+    .find(root => host === root || host.endsWith(`.${root}`)) ?? null;
+}
+
+function enquiryOrigin(search, origins) {
+  const context = readEnquiryContext(search);
+  if (!context || !enquiryEntrances.has(context.button)) return null;
+  const published = origins.find(page => page.site === context.site && page.content === context.content && page.url === context.page);
+  return published ? { origin_site: published.site, origin_content_id: published.content, origin_button: context.button } : null;
+}
+
+function assistantButton(id) {
+  const button = id?.replace(/^assistant:/, 'assistant-');
+  return button?.startsWith('assistant-') && label.test(button) ? button : null;
+}
+
+function outboundLink(anchor, page, docs, socials, assistants) {
+  if (!anchor?.hasAttribute('href')) return null;
+  const provider = assistantButton(anchor.getAttribute('data-selection-provider'));
+  if (provider) return { button: provider };
+  const href = anchor.getAttribute('href');
+  if (!href) return null;
+  if (href.startsWith('mailto:')) return {
+    button: 'email-link', placement: anchor.getAttribute('data-analytics-link') === 'email-footer' ? 'email-footer' : 'email-inline',
+  };
+  const marked = anchor.getAttribute('data-analytics-link');
+  const destination_host = publicHost(href, page);
+  if (!destination_host || destination_host.length > 100 || destination_host === new URL(page).hostname) return null;
+  if (marked && marked.startsWith('social-') && label.test(marked)) return { button: marked, destination_host };
+  if (docs.has(destination_host)) return { button: 'docs-link', destination_host };
+  const assistant = assistants.get(destination_host);
+  if (assistant) return { button: assistant };
+  const platform = socials.get(destination_host);
+  if (platform) return { button: platform, destination_host };
+  return null;
+}
 
 function arrivalCampaign(search, declared) {
   if (typeof declared !== 'string' || !declared || !search) return undefined;
@@ -198,16 +269,34 @@ export function mountAnalyticsConsent(tenant) {
   const banner = tenant.querySelector('[data-analytics-banner]');
   const bannerChoices = banner?.querySelectorAll('[data-analytics-choice]') ?? [];
   const bannerWarning = banner?.querySelector('[data-analytics-storage]');
-  let analytics, coordinates, measurementId, storageKey, consentVersion;
+  let analytics, coordinates, measurementId, storageKey, consentVersion, page, docs, socials, assistants, enquiryOrigins;
   try {
     const data = JSON.parse(field.querySelector('[data-analytics-binding]').textContent);
     consentVersion = data.consentVersion;
     if (data.binding.contract !== 'publication-analytics-v1' || typeof consentVersion !== 'string'
         || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/.test(consentVersion)) return null;
+    page = data.publicPageUrl;
+    if (new URL(page).origin !== browser.location.origin) return null;
     coordinates = data.coordinates;
-    const config = { measurementId: data.binding.measurement_id, publicPageUrl: data.publicPageUrl };
+    const sites = new Map(declaredHosts(data.sites));
+    enquiryOrigins = Array.isArray(data.enquiryOrigins) ? data.enquiryOrigins : [];
+    docs = new Set(typeof data.docs === 'string' ? data.docs.split(/,\s*/) : []);
+    socials = new Map(declaredHosts(data.socials)
+      .filter(([action]) => action.startsWith('social-') && label.test(action))
+      .map(([action, host]) => [host, action]));
+    assistants = new Map();
+    for (const { id, endpoint } of Array.isArray(data.assistants) ? data.assistants : []) {
+      const button = assistantButton(id);
+      const host = publicHost(endpoint);
+      if (button && host) assistants.set(host, button);
+    }
+    const config = { measurementId: data.binding.measurement_id, publicPageUrl: page };
+    if (data.contentGroup) config.contentGroup = data.contentGroup;
+    if (data.release) config.release = data.release;
     const campaign = arrivalCampaign(browser.location.search, data.campaigns);
     if (campaign) config.campaign = campaign;
+    const referrer = referringDomain(document.referrer, browser.location.hostname, sites, data.referrers);
+    if (referrer) config.referrerDomain = referrer;
     analytics = createAnalytics(config, browser);
     // Validate before activating the controls. Withheld events are neither sent nor queued.
     analytics.event('content_view', coordinates);
@@ -246,8 +335,22 @@ export function mountAnalyticsConsent(tenant) {
     if (action === 'byline' && (owner !== anchor || anchor.getAttribute('data-gazette-destination-kind') !== 'cross-site')) return null;
     if (publicationActions.has(action) &&
         (owner === anchor || owner.querySelectorAll('a[href]').length === 1)) return action;
+    if (enquiryPlacements.has(action) && (owner === anchor || owner.querySelectorAll('a[href]').length === 1)
+        && anchor.getAttribute('href')?.startsWith('mailto:')) return action;
     const button = anchor.getAttribute('data-enquiry-button');
     return enquiryActions.has(button) ? button : null;
+  };
+  const actionDetails = (button, click = false) => {
+    if (!enquiryPlacements.has(button) && button !== 'enquiry-email') return { button };
+    const details = { button: 'enquiry-email' };
+    if (enquiryPlacements.has(button)) details.placement = button;
+    if (click) {
+      const origin = enquiryOrigin(browser.location.search, enquiryOrigins);
+      Object.assign(details, origin ?? {
+        origin_site: coordinates.site, origin_content_id: coordinates.content_id, origin_button: button,
+      });
+    }
+    return details;
   };
   const submit = (name, details, departure) => {
     if (departure && !departure.pending) return;
@@ -297,13 +400,17 @@ export function mountAnalyticsConsent(tenant) {
     const button = marker(anchor);
     if (!button) {
       const video = youtubeVideo(anchor);
-      if (video && !deferSameTab(event, anchor, 'video_open', { video })) recordContent('video_open', { video });
+      const details = video ? { video } : outboundLink(anchor, page, docs, socials, assistants);
+      if (!details) return;
+      const name = video ? 'video_open' : 'link_open';
+      if (!deferSameTab(event, anchor, name, details)) recordContent(name, details);
       return;
     }
-    const name = publicationActions.get(button) ?? enquiryActions.get(button);
+    const name = enquiryPlacements.has(button) ? 'intake_start' : (publicationActions.get(button) ?? enquiryActions.get(button));
     if (auxiliary && name !== 'subscribe_start') return;
-    if (button === 'byline' && deferSameTab(event, anchor, name, { button })) return;
-    submit(name, { button });
+    const details = actionDetails(button, true);
+    if (button === 'byline' && deferSameTab(event, anchor, name, details)) return;
+    submit(name, details);
     if (name === 'cta_click' && anchor.getAttribute('data-gazette-destination-kind') === 'cross-site') {
       submit('cross_site_navigate', { button });
     }
@@ -318,7 +425,7 @@ export function mountAnalyticsConsent(tenant) {
       for (const entry of entries) {
         const button = marker(entry.target);
         if (!button || button === 'byline' || seen.has(button) || !viewportIntersection(entry) || entry.isVisible !== true) continue;
-        submit('cta_view', { button });
+        submit('cta_view', actionDetails(button));
         seen.add(button);
         observer?.unobserve(entry.target);
       }

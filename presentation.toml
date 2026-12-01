@@ -122,7 +122,7 @@ build = { kind = "browser-module", entry = "scripts/webmcp.js", imports = { "@ba
 [[resources]]
 id = "module:analytics-consent"
 inputs = ["scripts/analytics-consent.js"]
-build = { kind = "browser-module", entry = "scripts/analytics-consent.js", imports = { "@base/analytics" = "module:analytics-sdk" } }
+build = { kind = "browser-module", entry = "scripts/analytics-consent.js", imports = { "@base/analytics" = "module:analytics-sdk", "@base/enquiry-context" = "module:enquiry-context" } }
 
 [[resources]]
 id = "module:frames"
@@ -249,7 +249,7 @@ build = { kind = "svg-image", entry = "images/film-grain.svg" }
 [components.primary-action]
 template = "components/primary-action.html"
 semantic = { kind = "navigation-action" }
-arguments = { type = "object", additionalProperties = false, properties = { analytics_action = { type = "string", enum = ["newsletter-about"], description = "Marks a single newsletter link for consented measurement." }, disabled = { type = "boolean", description = "Show an unavailable button instead of the linked body content; off by default." }, label = { type = "string", minLength = 1, description = "Visible text of the unavailable button." }, reason = { type = "string", minLength = 1, description = "Optional explanation of unavailability, included in the button title and accessible name." } }, allOf = [{ if = { required = ["disabled"], properties = { disabled = { const = true } } }, then = { required = ["label", "reason"] } }] }
+arguments = { type = "object", additionalProperties = false, properties = { analytics_action = { type = "string", enum = ["newsletter-about", "enquiry-email-primary", "enquiry-email-secondary"], description = "Marks the single newsletter or enquiry link for consented measurement." }, disabled = { type = "boolean", description = "Show an unavailable button instead of the linked body content; off by default." }, label = { type = "string", minLength = 1, description = "Visible text of the unavailable button." }, reason = { type = "string", minLength = 1, description = "Optional explanation of unavailability, included in the button title and accessible name." } }, allOf = [{ if = { required = ["disabled"], properties = { disabled = { const = true } } }, then = { required = ["label", "reason"] } }] }
 
 [[resources]]
 id = "module:field-sequence"

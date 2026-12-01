@@ -1,8 +1,9 @@
 {% import "base/macros/links.html" as links %}
 {# Bootstrap Icons v1.13.1 supplies the path geometry except Atom. See LICENSE. #}
-{% macro link(url, label, icon="", kind="internal-native", site="", media_type="", rel="", copy=false) -%}
+{% macro link(url, label, icon="", kind="internal-native", site="", media_type="", rel="", copy=false, analytics_link="") -%}
 {%- set has_icon = icon in ["contact", "social-github", "social-linkedin", "social-x", "social-youtube", "social-medium", "social-instagram", "discovery-llms", "feed-rss", "feed-json", "feed-atom"] -%}
 <a href="{{ url }}" {{ links::attributes(copy=copy, kind=kind, site=site, rel=rel) }}
+  {%- if analytics_link %} data-analytics-link="{{ analytics_link }}"{% endif -%}
   {%- if media_type %} type="{{ media_type }}"{% endif -%}
   {%- if has_icon %} class="frame__footer-icon" aria-label="{{ label }}"{% endif -%}
   >{%- if has_icon -%}

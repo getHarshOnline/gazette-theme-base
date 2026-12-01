@@ -41,7 +41,7 @@
           {% set footer_email = publication_metadata.contacts.correspondence %}
         {% endif %}
         {% if contact_label and footer_email %}
-          <li>{{ footer::link(url="mailto:" ~ footer_email, label=contact_label, icon="contact", kind="external", copy=presentation.chrome.regions) }}</li>
+          <li>{{ footer::link(url="mailto:" ~ footer_email, label=contact_label, icon="contact", kind="external", copy=presentation.chrome.regions, analytics_link="email-footer") }}</li>
         {% endif %}
         {% if publication_metadata.social is defined %}
           {% for platform, account in publication_metadata.social %}
@@ -49,7 +49,7 @@
           {% if platform_label and account.url is defined and account.url %}
           {% set address = account.url %}
           {% if account.shortcut is defined and account.shortcut %}{% set address = account.shortcut %}{% endif %}
-          <li>{{ footer::link(url=address, label=platform_label, icon="social-" ~ platform, kind="external", copy=presentation.chrome.regions) }}</li>
+          <li>{{ footer::link(url=address, label=platform_label, icon="social-" ~ platform, kind="external", copy=presentation.chrome.regions, analytics_link="social-" ~ platform) }}</li>
           {% endif %}
           {% endfor %}
         {% endif %}
@@ -71,7 +71,7 @@
     {% for item in presentation.chrome.footer %}
       {% if item.destination.content is not defined %}
       {% set newsletter = item.key is defined and item.key == "base:newsletter" %}
-      <li><a href="{{ item.destination.url }}"{% if newsletter %} data-analytics-action="newsletter-footer"{% endif %} {{ links::attributes(copy=presentation.chrome.regions | default(value=false), kind="external", new_tab=newsletter) }}>{{ item.label }}</a></li>
+      <li><a href="{% if newsletter %}{{ links::newsletter_href(copy=presentation.chrome.regions, placement="newsletter-footer", fallback=item.destination.url) }}{% else %}{{ item.destination.url }}{% endif %}"{% if newsletter %} data-analytics-action="newsletter-footer"{% endif %} {{ links::attributes(copy=presentation.chrome.regions | default(value=false), kind="external", new_tab=newsletter) }}>{{ item.label }}</a></li>
       {% elif item.key is not defined or item.key != "base:generator-credit" %}<li><a{% if item.key is defined and item.key == "base:services" %} data-enquiry-button="services-footer"{% endif %} href="{{ item.destination.route.url }}" {{ links::attributes(copy=presentation.chrome.regions | default(value=false), source=serving_site, site=item.destination.content.site, content_id=item.destination.content.id, target=item.destination.content.presentation | default(value=false)) }}{% if content.id is defined and item.destination.content.id == content.id %} aria-current="page"{% endif %}>{{ item.label }}</a></li>{% endif %}
     {% endfor %}
     {% for entry in discovery_choices %}

@@ -10,6 +10,15 @@
 {% endfor %}
 {% if analytics and analytics.state == "available" and analytics_privacy and analytics_copy_ready and content is defined and content.id is defined and content.site is defined and route is defined and route.canonical_url is defined %}
 {% set analytics_campaigns = analytics_copy | get(key="base:analytics-campaigns", default="") %}
+{% set analytics_sites = analytics_copy | get(key="base:analytics-sites", default="") %}
+{% set analytics_referrers = analytics_copy | get(key="base:analytics-referrers", default="") %}
+{% set analytics_docs = analytics_copy | get(key="base:analytics-docs-hosts", default="") %}
+{% set analytics_socials = analytics_copy | get(key="base:analytics-social-hosts", default="") %}
+{% set analytics_release = analytics_copy | get(key="base:analytics-release", default="") %}
+{% set analytics_assistants = presentation.chrome.reading_assistance | default(value=false) %}
+{% set enquiry_origins = presentation.enquiry_origins | default(value=false) %}
+{% set analytics_group = content.structure.kind %}
+{% if content.structure.kind == "page" %}{% set analytics_group = content.structure.family.kind %}{% endif %}
 {% set analytics_privacy_intro = analytics_copy["base:analytics-privacy-intro"] %}
 {% set analytics_privacy_explanation = analytics_copy["base:analytics-privacy-explanation"] %}
 {% set analytics_privacy_label = analytics_copy["base:analytics-privacy"] %}
@@ -29,7 +38,7 @@
   <p class="shell__status" role="status" data-analytics-status>{{ analytics_copy["base:analytics-off"] }}</p>
   <p class="shell__status" role="status" data-analytics-storage hidden>{{ analytics_copy["base:analytics-storage"] }}</p>
   <button type="button" class="control control--secondary" data-analytics-reload hidden>{{ analytics_copy["base:analytics-reload-action"] }}</button>
-  <script type="application/json" data-analytics-binding>{"binding":{{ analytics.value | json_script }},"consentVersion":{{ analytics_copy["base:analytics-consent-version"] | json_script }},"publicPageUrl":{{ route.canonical_url | json_script }}{% if analytics_campaigns %},"campaigns":{{ analytics_campaigns | json_script }}{% endif %},"coordinates":{"site":{{ content.site | json_script }},"content":{{ content.id | json_script }}}}</script>
+  <script type="application/json" data-analytics-binding>{"binding":{{ analytics.value | json_script }},"consentVersion":{{ analytics_copy["base:analytics-consent-version"] | json_script }},"publicPageUrl":{{ route.canonical_url | json_script }},"contentGroup":{{ analytics_group | json_script }}{% if analytics_campaigns %},"campaigns":{{ analytics_campaigns | json_script }}{% endif %}{% if analytics_sites %},"sites":{{ analytics_sites | json_script }}{% endif %}{% if analytics_referrers %},"referrers":{{ analytics_referrers | json_script }}{% endif %}{% if analytics_docs %},"docs":{{ analytics_docs | json_script }}{% endif %}{% if analytics_socials %},"socials":{{ analytics_socials | json_script }}{% endif %}{% if analytics_assistants %},"assistants":{{ analytics_assistants.providers | json_script }}{% endif %}{% if analytics_release %},"release":{{ analytics_release | json_script }}{% endif %}{% if enquiry_origins %},"enquiryOrigins":{{ enquiry_origins | json_script }}{% endif %},"coordinates":{"site":{{ content.site | json_script }},"content_id":{{ content.id | json_script }}}}</script>
 </fieldset>
 <div class="analytics-banner-anchor">
 <aside class="analytics-banner" data-analytics-banner aria-labelledby="analytics-banner-title" hidden>

@@ -32,3 +32,14 @@
 {% set new_tab_label = new_tab and copy and copy | get(key='base:new-tab', default='') %}
 {% if describedby or crossing or external or new_tab_label %} aria-describedby="{{ describedby }}{% if crossing %} crossing-description{% endif %}{% if external %} external-description{% endif %}{% if new_tab_label %} new-tab-description{% endif %}"{% endif %}
 {% endmacro attributes %}
+
+{%- macro newsletter_href(copy, placement, fallback="") -%}
+{%- set signup = copy | get(key="base:newsletter-url", default=fallback) -%}
+{%- set campaign = copy | get(key="base:newsletter-campaign", default="") -%}
+{%- set host = copy | get(key="base:newsletter-source", default="") -%}
+{%- if campaign and host and placement and signup is starting_with("https://") -%}
+  {{- signup | split(pat="?") | first }}?utm_source={{ host }}&amp;utm_medium=referral&amp;utm_campaign={{ campaign }}&amp;utm_content={{ placement -}}
+{%- else -%}
+  {{- signup -}}
+{%- endif -%}
+{%- endmacro newsletter_href -%}

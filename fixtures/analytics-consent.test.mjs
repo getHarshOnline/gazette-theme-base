@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import vm from 'node:vm';
+import { readEnquiryContext } from '../scripts/enquiry-context.js';
 
 const source = readFileSync(new URL('../scripts/analytics-consent.js', import.meta.url), 'utf8')
   .replace(/^import .*;\n/gm, '').replace('export function mountAnalyticsConsent', 'function mountAnalyticsConsent');
@@ -21,6 +22,21 @@ test('only the precisely declared arrival campaign crosses the analytics boundar
   assert.deepEqual(allowed.events, []);
   assert.equal(fixture({ campaigns, search: query.replace('own-channel', 'other-channel') }).campaign, undefined);
   assert.equal(fixture({ campaigns, search: query + '&utm_source=video' }).campaign, undefined);
+});
+
+test('referrers are limited to the public outside hostname and off-origin copies cannot mount', () => {
+  const sites = 'site:writer=writer.example.com';
+  const referrers = 'example.com, search.example.com';
+  assert.equal(fixture({ sites, referrers, referrer: 'https://private.search.example.com/results?q=private#fragment' }).referrerDomain, 'search.example.com');
+  assert.equal(fixture({ sites, referrers, referrer: 'https://other.example.com/' }).referrerDomain, 'example.com');
+  for (const referrer of ['https://writer.example.com/deep/', 'http://127.0.0.1/a', 'http://localhost/',
+    'https://private.test/', 'https://unknown.example.net/', 'https://search.example.com.example.net/',
+    'https://someone@search.example.com/a', 'https://search.example.com:8000/a']) {
+    assert.equal(fixture({ sites, referrers, referrer }).referrerDomain, undefined);
+  }
+  const copy = fixture({ origin: 'http://127.0.0.1:8000', saved: 'allow' });
+  assert.equal(copy.controller, null);
+  assert.deepEqual(copy.events, []);
 });
 const cookiesByStorage = new WeakMap();
 class Element {
@@ -50,7 +66,7 @@ function fixture({ saved, storage = new Map(saved === undefined ? [] : [[key, sa
   bootstrap = false, usable = true, visibleTracking = false, bus, session = new Map(),
   compact = false, savedReadingCopy = false, cookies, cookiesBlocked = false, cookieReadOnly = false,
   sessionBlocked = false, search = '', campaigns = '', manualClock = false, mountingDelay = 0,
-  depth = [], videos = [], baseTarget } = {}) {
+  depth = [], videos = [], baseTarget, origin = 'https://example.test', referrer = '', referrers = '', sites = '', docs = '', socials = '', enquiryOrigins } = {}) {
   cookies ??= cookiesByStorage.get(storage) ?? new Map(saved === undefined ? [] : [[cookieName, cookieValue(savedValue(saved))]]);
   cookiesByStorage.set(storage, cookies);
   const cookieHeaders = [];
@@ -90,10 +106,10 @@ function fixture({ saved, storage = new Map(saved === undefined ? [] : [[key, sa
     setItem: (name, value) => session.set(name, value),
     removeItem: name => session.delete(name),
   };
-  browser.location = { protocol: 'https:', search, reload() { reloads++; } };
+  browser.location = { origin, hostname: new URL(origin).hostname, protocol: 'https:', search, reload() { reloads++; } };
   const inputs = ['allow', 'decline'].map(value => Object.assign(new Element(), { value, checked: false }));
   const field = new Element();
-  const binding = { textContent: JSON.stringify({ binding: { contract: invalid ? 'wrong' : 'publication-analytics-v1', measurement_id: 'G-EXAMPLE' }, consentVersion, publicPageUrl: 'https://example.test/article/', campaigns, coordinates: { site: 'site:example', content: 'article:example' } }) };
+  const binding = { textContent: JSON.stringify({ binding: { contract: invalid ? 'wrong' : 'publication-analytics-v1', measurement_id: 'G-EXAMPLE' }, consentVersion, publicPageUrl: 'https://example.test/article/', contentGroup: 'article', release: 'fixture-2026', campaigns, sites, referrers, docs, socials, enquiryOrigins, coordinates: { site: 'site:example', content_id: 'article:example' } }) };
   const children = { '[data-analytics-status]': status, '[data-analytics-storage]': warning, '[data-analytics-reload]': reload, '[data-analytics-binding]': binding };
   field.querySelector = selector => children[selector] || null;
   field.querySelectorAll = () => inputs;
@@ -108,11 +124,14 @@ function fixture({ saved, storage = new Map(saved === undefined ? [] : [[key, sa
       const fields = {
         content_view: [], cta_click: ['button'], intake_start: ['button'], cross_site_navigate: ['button'],
         cta_view: ['button'], subscribe_start: ['button'], read_depth: ['percent'], video_open: ['video'],
-        video_start: ['video'], video_progress: ['percent', 'video'], video_complete: ['video'],
+        video_start: ['video'], video_progress: ['percent', 'video'], video_complete: ['video'], link_open: ['button'],
       };
+      const optional = { cta_view: ['placement'], intake_start: ['placement', 'origin_site', 'origin_content_id', 'origin_button'],
+        link_open: ['placement', 'destination_host'] };
       assert.ok(Object.hasOwn(fields, name));
-      assert.equal(coordinates.site, 'site:example'); assert.equal(coordinates.content, 'article:example');
-      assert.deepEqual(Object.keys(coordinates).sort(), ['content', 'site', ...fields[name]].sort());
+      assert.equal(coordinates.site, 'site:example'); assert.equal(coordinates.content_id, 'article:example');
+      const required = ['content_id', 'site', ...fields[name]];
+      assert.deepEqual(Object.keys(coordinates).filter(key => !optional[name]?.includes(key)).sort(), required.sort());
       if (state.consent !== 'granted' || state.tag !== 'loaded') return { submitted: false };
       events.push(name);
       submissions.push({ name, coordinates: JSON.parse(JSON.stringify(coordinates)) });
@@ -146,6 +165,7 @@ function fixture({ saved, storage = new Map(saved === undefined ? [] : [[key, sa
   const document = new Element();
   document.readyState = 'loading';
   document.defaultView = browser;
+  document.referrer = referrer;
   document.createElement = tag => {
     assert.equal(tag, 'a');
     const attributes = {};
@@ -222,19 +242,20 @@ function fixture({ saved, storage = new Map(saved === undefined ? [] : [[key, sa
       '[data-tenant="settings"]': tenant
     })[query] };
   };
-  let campaign;
-  const context = vm.createContext({ URL, URLSearchParams, ...(bootstrap ? { document } : {}), createAnalytics(configuration, window) {
+  let campaign, referrerDomain;
+  const context = vm.createContext({ URL, URLSearchParams, readEnquiryContext, ...(bootstrap ? { document } : {}), createAnalytics(configuration, window) {
     creates++; assert.equal(window, browser);
-    const { campaign: selected, ...bindingConfig } = JSON.parse(JSON.stringify(configuration));
-    assert.deepEqual(bindingConfig, { measurementId: 'G-EXAMPLE', publicPageUrl: 'https://example.test/article/' });
+    const { campaign: selected, referrerDomain: domain, ...bindingConfig } = JSON.parse(JSON.stringify(configuration));
+    assert.deepEqual(bindingConfig, { measurementId: 'G-EXAMPLE', publicPageUrl: 'https://example.test/article/', contentGroup: 'article', release: 'fixture-2026' });
     campaign = selected;
+    referrerDomain = domain;
     return sdk;
   } });
   vm.runInContext(source, context);
   const controller = bootstrap ? null : context.mountAnalyticsConsent(tenant);
   if (!manualClock) advance(3000);
   return {
-    browser, document, field, status, warning, reload, storage, cookies, cookieHeaders, session, controller, events, submissions, observers, banner, bannerWarning, trigger, menu, campaign, advance, callbacks, navigations,
+    browser, document, field, status, warning, reload, storage, cookies, cookieHeaders, session, controller, events, submissions, observers, banner, bannerWarning, trigger, menu, campaign, referrerDomain, advance, callbacks, navigations,
     openSettings() {
       settingsReady = true;
       document.emit('publication-shell-ready');
@@ -248,7 +269,6 @@ function fixture({ saved, storage = new Map(saved === undefined ? [] : [[key, sa
         hasAttribute: name => name === 'href' ? Boolean(href) : attributes[name] != null,
         getAttribute: name => {
           if (name !== 'href') return attributes[name] ?? null;
-          assert.ok(writing, 'only a link in authored writing can supply a video identifier');
           return href === true ? null : href;
         },
         closest: selector => {
@@ -696,7 +716,7 @@ test('marked links emit nothing before consent or while loading, and never repla
   f.click(link);
   assert.deepEqual(f.events, ['content_view', 'cta_click', 'cross_site_navigate']);
   assert.deepEqual(f.submissions.slice(1), ['cta_click', 'cross_site_navigate'].map(name => ({ name,
-    coordinates: { site: 'site:example', content: 'article:example', button: 'services-link' } })));
+    coordinates: { site: 'site:example', content_id: 'article:example', button: 'services-link' } })));
 });
 test('nested and keyboard clicks keep native navigation and send only fixed marker coordinates', async () => {
   const f = fixture(); f.choose('allow'); await f.loaded();
@@ -704,7 +724,7 @@ test('nested and keyboard clicks keep native navigation and send only fixed mark
   f.click({ closest: selector => link.closest(selector) }, { detail: 0 });
   f.click({ parentElement: link });
   assert.deepEqual(f.events, ['content_view', 'cta_click', 'cta_click']);
-  assert.deepEqual(f.submissions[1].coordinates, { site: 'site:example', content: 'article:example', button: 'services-footer' });
+  assert.deepEqual(f.submissions[1].coordinates, { site: 'site:example', content_id: 'article:example', button: 'services-footer' });
 });
 test('the marked email action emits intake_start without an address or cross-site event', async () => {
   const f = fixture(); f.choose('allow'); await f.loaded(); f.click(f.anchor('enquiry-email', 'cross-site'));
@@ -916,6 +936,57 @@ test('native playback counts one start, each played milestone and one natural fi
   f.choose('decline');
   second.playback([[0, 100]], { ended: true });
   assert.equal(f.events.length, 7);
+});
+
+test('email, documentation, social and assistant actions send bounded details only after Allow', async () => {
+  const f = fixture({ docs: 'docs.example.com', socials: 'social-profile=people.example.com' });
+  const links = [
+    f.anchor(undefined, 'external', { href: 'mailto:owner@example.com?body=private', attributes: { 'data-analytics-link': 'email-footer' } }),
+    f.anchor(undefined, 'external', { href: 'mailto:owner@example.com?subject=private' }),
+    f.anchor(undefined, 'external', { href: 'https://docs.example.com/reference?private=value' }),
+    f.anchor(undefined, 'external', { href: 'https://people.example.com/profile?private=value' }),
+    f.anchor(undefined, 'external', { href: 'https://assistant.example.com/?q=private', attributes: { 'data-selection-provider': 'assistant:reader' } }),
+  ];
+  for (const link of links) f.click(link);
+  f.choose('allow'); await f.loaded();
+  links.forEach((link, index) => index % 2 ? f.auxiliary(link) : f.click(link));
+  f.click(f.anchor(undefined, 'external', { href: 'https://docs.example.com.unrelated.org/reference' }));
+  f.click(f.anchor(undefined, 'external', { href: 'https://private.example/internal-route' }));
+  f.choose('decline');
+  for (const link of links) f.click(link);
+  assert.deepEqual(f.submissions.slice(1).map(({ name, coordinates }) => [name, coordinates.button, coordinates.placement, coordinates.destination_host]), [
+    ['link_open', 'email-link', 'email-footer', undefined],
+    ['link_open', 'email-link', 'email-inline', undefined],
+    ['link_open', 'docs-link', undefined, 'docs.example.com'],
+    ['link_open', 'social-profile', undefined, 'people.example.com'],
+    ['link_open', 'assistant-reader', undefined, undefined],
+  ]);
+  assert.doesNotMatch(JSON.stringify(f.submissions), /mailto|private|reference|assistant\.example\.com/);
+});
+
+test('services email keeps the conversion button and records both placements and the originating page', async () => {
+  const published = { site: 'site:writer', content: 'article:origin', url: 'https://writer.example.com/writing/' };
+  for (const [enquiryOrigins, override] of [
+    [[published], {}], [undefined, {}], [[published], { g_from_site: 'site:invented' }],
+    [[published], { g_from_content: 'article:arbitrary-value' }], [[published], { g_from_page: 'https://writer.example.com/private/' }],
+    [[published], { g_from_page: published.url + '?private=value' }], [[published], { g_from_button: 'arbitrary-value' }],
+  ]) {
+    const search = '?' + new URLSearchParams({ g_from_site: published.site, g_from_content: published.content,
+      g_from_page: published.url, g_from_button: 'services-invitation', ...override });
+    const fromPublication = enquiryOrigins && !Object.keys(override).length;
+    const f = fixture({ enquiryOrigins, search, visibleTracking: true });
+    const href = 'mailto:owner@example.com?body=private';
+    const placements = ['enquiry-email-primary', 'enquiry-email-secondary'];
+    const links = placements.map(action => f.anchor('enquiry-email', 'external', { href, action, links: 1 }));
+    f.choose('allow'); await f.loaded();
+    for (const link of links) { f.visibility(link); f.click(link); }
+    assert.deepEqual(f.events, ['content_view', 'cta_view', 'intake_start', 'cta_view', 'intake_start']);
+    assert.deepEqual(f.submissions.slice(1).map(({ coordinates }) => coordinates.button), Array(4).fill('enquiry-email'));
+    assert.deepEqual(f.submissions.slice(1).map(({ coordinates }) => coordinates.placement), placements.flatMap(placement => [placement, placement]));
+    assert.deepEqual(f.submissions.filter(item => item.name === 'intake_start').map(({ coordinates }) => [coordinates.origin_site, coordinates.origin_content_id, coordinates.origin_button]),
+      placements.map(placement => fromPublication ? ['site:writer', 'article:origin', 'services-invitation'] : ['site:example', 'article:example', placement]));
+    assert.doesNotMatch(JSON.stringify(f.submissions), /mailto|private|writer\.example\.com|arbitrary-value|invented/);
+  }
 });
 
 test('native playback does not replay stages reached before consent or count a seek to the end', async () => {
