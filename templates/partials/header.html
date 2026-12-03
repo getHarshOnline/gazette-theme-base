@@ -15,6 +15,8 @@
         {% set listing_matches = [] %}
         {% if browsing_locations is defined %}{% set listing_matches = browsing_locations | filter(attribute="index", value=item.destination.content.id) %}{% endif %}
         <li><a href="{{ item.destination.route.url }}" {{ links::attributes(copy=presentation.chrome.regions | default(value=false), source=serving_site, site=item.destination.content.site, content_id=item.destination.content.id, target=item.destination.content.presentation | default(value=false)) }}{% if content.id is defined and item.destination.content.id == content.id %} aria-current="page"{% elif listing_matches %} aria-current="location"{% endif %}>{{ item.label }}</a>{% if item.destination.content.description is defined and item.destination.content.description %}<p class="frame__destination-description">{{ item.destination.content.description }}</p>{% endif %}</li>
+        {% elif item.destination.appointment is defined %}
+        <li><a href="{{ item.destination.appointment }}" data-analytics-action="contact-menu" {{ links::attributes(copy=presentation.chrome.regions, kind="external") }}>{{ item.label }}</a></li>
         {% else %}
         {% set newsletter = item.key is defined and item.key == "base:newsletter" %}
         <li><a href="{% if newsletter %}{{ links::newsletter_href(copy=presentation.chrome.regions, placement="newsletter-menu", fallback=item.destination.url) }}{% else %}{{ item.destination.url }}{% endif %}"{% if newsletter %} data-analytics-action="newsletter-menu"{% endif %} {{ links::attributes(copy=presentation.chrome.regions | default(value=false), kind="external", new_tab=newsletter) }}>{{ item.label }}</a></li>

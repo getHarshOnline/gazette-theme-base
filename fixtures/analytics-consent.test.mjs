@@ -261,9 +261,12 @@ function fixture({ saved, storage = new Map(saved === undefined ? [] : [[key, sa
       document.emit('publication-shell-ready');
       if (!manualClock) advance(3000);
     },
-    anchor(button, kind = 'internal-native', { href = true, anchor = true, action, links = 0, writing = false, attributes = {} } = {}) {
+    anchor(button, kind = 'internal-native', { href = true, anchor = true, action, links = 0, target, writing = false, attributes = {} } = {}) {
       attributes = { 'data-enquiry-button': button, 'data-gazette-destination-kind': kind, 'data-analytics-action': action, ...attributes };
-      const wrapper = { getAttribute: () => action, querySelectorAll: () => Array(links) };
+      const wrapper = {
+        getAttribute: name => ({ 'data-analytics-action': action, 'data-analytics-target': target })[name] ?? null,
+        querySelectorAll: () => Array(links),
+      };
       const link = {
         href: typeof href === 'string' ? href : undefined,
         hasAttribute: name => name === 'href' ? Boolean(href) : attributes[name] != null,
@@ -777,6 +780,32 @@ test('publication actions exclude ambiguous wrappers, old markers and plain pros
   assert.deepEqual(f.events, ['content_view', 'intake_start']);
   assert.equal(f.submissions[1].coordinates.button, 'resume');
   assert.deepEqual([...f.observers[0].observed], [resume]);
+});
+test('Contact and the exact résumé link measure distinct consented actions', async () => {
+  const f = fixture({ visibleTracking: true });
+  const booking = 'https://meet.example.test/';
+  const contact = f.anchor(undefined, 'external', { action: 'contact-menu', href: booking });
+  const ordinary = 'mailto:owner@example.test';
+  const target = ordinary + '?subject=R%C3%A9sum%C3%A9%20request';
+  const resume = f.anchor(undefined, 'external', { action: 'resume', links: 4, target, href: target });
+  const other = f.anchor(undefined, 'external', { action: 'resume', links: 4, target, href: ordinary });
+  f.click(contact);
+  f.click(resume);
+  assert.deepEqual(f.events, []);
+  f.choose('allow');
+  await f.loaded();
+  f.visibility(contact);
+  f.visibility(resume);
+  assert.equal(f.click(contact, { isTrusted: true }).defaultPrevented, true);
+  assert.equal(f.callbacks.length, 1);
+  f.callbacks[0](); f.callbacks[0]();
+  assert.deepEqual(f.navigations, [{ href: booking, target: '_self' }]);
+  f.auxiliary(contact);
+  f.click(resume);
+  f.click(other);
+  assert.deepEqual(f.events, ['content_view', 'cta_view', 'cta_view', 'cta_click', 'cta_click', 'intake_start', 'link_open']);
+  assert.deepEqual(f.submissions.slice(1).map(({ coordinates }) => coordinates.button),
+    ['contact-menu', 'resume', 'contact-menu', 'contact-menu', 'resume', 'email-link']);
 });
 test('bylines count one consented crossing and never count a view', async () => {
   const f = fixture({ visibleTracking: true });

@@ -297,7 +297,7 @@ arguments = { type = "object", additionalProperties = false }
 
 [components.about-copy]
 template = "components/about-copy.html"
-arguments = { type = "object", additionalProperties = false, properties = { analytics_action = { type = "string", enum = ["newsletter-about", "resume"], description = "Marks the single link in this passage for consented measurement." } } }
+arguments = { type = "object", additionalProperties = false, properties = { analytics_action = { type = "string", enum = ["newsletter-about", "resume"], description = "Labels the selected link for consented measurement." }, analytics_target = { type = "string", minLength = 1, description = "Exact authored link address to measure when the passage contains more than one link." } }, dependentRequired = { analytics_target = ["analytics_action"] } }
 
 [components.about-context]
 template = "components/about-context.html"

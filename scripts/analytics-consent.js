@@ -313,7 +313,7 @@ export function mountAnalyticsConsent(tenant) {
     ['newsletter-about', 'subscribe_start'], ['newsletter-menu', 'subscribe_start'],
     ['newsletter-footer', 'subscribe_start'], ['newsletter-blog', 'subscribe_start'],
     ['newsletter-collection', 'subscribe_start'], ['resume', 'intake_start'],
-    ['byline', 'cross_site_navigate'],
+    ['contact-menu', 'cta_click'], ['byline', 'cross_site_navigate'],
   ]);
   const links = 'a[data-enquiry-button], a[data-analytics-action], [data-analytics-action] a[href]';
   const seen = new Set();
@@ -333,8 +333,11 @@ export function mountAnalyticsConsent(tenant) {
     const owner = anchor.closest('[data-analytics-action]');
     const action = owner?.getAttribute('data-analytics-action');
     if (action === 'byline' && (owner !== anchor || anchor.getAttribute('data-gazette-destination-kind') !== 'cross-site')) return null;
+    const target = owner?.getAttribute('data-analytics-target');
     if (publicationActions.has(action) &&
-        (owner === anchor || owner.querySelectorAll('a[href]').length === 1)) return action;
+        (owner === anchor || (target
+          ? anchor.getAttribute('href') === target
+          : owner.querySelectorAll('a[href]').length === 1))) return action;
     if (enquiryPlacements.has(action) && (owner === anchor || owner.querySelectorAll('a[href]').length === 1)
         && anchor.getAttribute('href')?.startsWith('mailto:')) return action;
     const button = anchor.getAttribute('data-enquiry-button');
@@ -407,9 +410,9 @@ export function mountAnalyticsConsent(tenant) {
       return;
     }
     const name = enquiryPlacements.has(button) ? 'intake_start' : (publicationActions.get(button) ?? enquiryActions.get(button));
-    if (auxiliary && name !== 'subscribe_start') return;
+    if (auxiliary && name !== 'subscribe_start' && button !== 'contact-menu') return;
     const details = actionDetails(button, true);
-    if (button === 'byline' && deferSameTab(event, anchor, name, details)) return;
+    if ((button === 'byline' || button === 'contact-menu') && deferSameTab(event, anchor, name, details)) return;
     submit(name, details);
     if (name === 'cta_click' && anchor.getAttribute('data-gazette-destination-kind') === 'cross-site') {
       submit('cross_site_navigate', { button });
