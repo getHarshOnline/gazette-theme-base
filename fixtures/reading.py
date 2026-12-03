@@ -350,6 +350,7 @@ def verify_project_anatomy(output, base_url, namespace="base", model=None, graph
         assert question["tag"] == "details" and question["attrs"]["itemprop"] == "mainEntity"
         summary = next(child for child in question["children"] if isinstance(child, dict))
         assert summary["tag"] == "summary" and summary["attrs"]["itemprop"] == "name" and text(summary) == name
+        assert any(node["tag"] == "h3" and text(node) == name for node in nodes(summary))
         answer = next(node for node in nodes(question) if node["attrs"].get("itemtype") == "https://schema.org/Answer")
         assert answer["attrs"]["itemprop"] == "acceptedAnswer" and answer_text in text(answer)
         assert any(node["tag"] == "p" for node in nodes(answer)), "Markdown answer is present in the unexecuted document"
@@ -468,8 +469,17 @@ def verify_project_anatomy(output, base_url, namespace="base", model=None, graph
             links = {node["attrs"].get("href") for node in nodes(body) if node["tag"] == "a"}
             assert {urljoin(base_url, "/reference/"), urljoin(base_url, "/first/")} <= links
             if pattern == "services":
-                definitions = [node for node in nodes(body) if node["tag"] in ("dt", "dd")]
-                assert [text(node).strip() for node in definitions] == ["Agreed question", "The requested account defines the period to inspect.", "Acceptance remains open", "A delivered account still requires the responsible reader's decision."]
+                conditions = next(node for node in nodes(body) if "service-example__conditions" in node["attrs"].get("class", "").split())
+                assert conditions["tag"] == "ul"
+                offerings = [node for node in conditions["children"] if isinstance(node, dict)]
+                assert [node["tag"] for node in offerings] == ["li", "li"]
+                for offering, (title, explanation) in zip(offerings, [
+                    ("Agreed question", "The requested account defines the period to inspect."),
+                    ("Acceptance remains open", "A delivered account still requires the responsible reader's decision."),
+                ]):
+                    children = [node for node in offering["children"] if isinstance(node, dict)]
+                    assert [node["tag"] for node in children] == ["h3", "p"]
+                    assert [text(node).strip() for node in children] == [title, explanation]
                 processes = [node for node in nodes(body) if "process-section" in node["attrs"].get("class", "").split()]
                 assert len(processes) == 1 and "process-section--steps-end" in processes[0]["attrs"]["class"].split(), "the service account explicitly selects the inverse shared process composition"
                 process_children = [node for node in processes[0]["children"] if isinstance(node, dict)]

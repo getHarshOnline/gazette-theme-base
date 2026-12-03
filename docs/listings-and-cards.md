@@ -60,7 +60,7 @@ These cards carry their native title, description and destination without testim
 
 Product catalogues place a related `destination-set` between their main catalogue and FAQ. Each owner authors the relevant questions and resolved ecosystem links in Content; the same destination and action components render them in every world. Related claims and cards come only from what the owner declares in Content; where a set is missing, declare it there instead of writing a separate card recipe.
 
-Each `catalogue-entry` starts with one linked heading. Gazette uses that heading and its resolved destination to describe the entry in the catalogue's ordered `ItemList`. Supporting links stay in the card's copy.
+Each `catalogue-entry` starts with one linked heading. Gazette uses that heading and its resolved destination to describe the entry in the catalogue's ordered `ItemList`. In the enhanced fan, the caption is a group named by the entry heading. The reader can find every genuine entry and caption with assistive technology, and keyboard focus brings its preview forward. Repeated visual slots carry neither another destination nor another focus stop.
 
 The destination recipe owns the shared contour, inset and bottom-aligned action. Its Base template selects `card-surface`, the same optical material used by the Search form and related-reading cards. Worlds bind the bed, fill or stationary filter through `--card-surface-bed`, `--card-surface-fill` and `--card-surface-filter`. Moving and painted card surfaces use the same fill without live backdrop filtering. Contrast and transparency preferences fall back to the opaque bed.
 

@@ -16,7 +16,7 @@ export function createDecorativeClone(card) {
   const clone = card.cloneNode(true);
   for (const node of [clone, ...clone.querySelectorAll('*')]) {
     for (const name of ['id', 'for', 'headers', 'list', 'aria-labelledby', 'aria-describedby', 'aria-controls', 'aria-owns', 'aria-activedescendant', 'aria-details', 'aria-errormessage', 'autofocus']) node.removeAttribute(name);
-    if (node.getAttribute('href')?.startsWith('#')) node.removeAttribute('href');
+    if (node.matches('a[href]') || node.getAttribute('href')?.startsWith('#')) node.removeAttribute('href');
     if (node.matches('a,button,input,select,textarea,[tabindex],[contenteditable]')) node.setAttribute('tabindex', '-1');
   }
   clone.inert = true;

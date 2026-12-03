@@ -46,7 +46,7 @@
   // Lift the description by its own line height without moving the controls
   // or changing the measured footprint used to fit the arc to the viewport.
   .catalogue__detail { position: relative; inset-block-start: -1lh; grid-area: 1 / 1; align-self: end; font-size: var(--type-size-body); line-height: var(--type-line-height-body); }
-  .catalogue__detail[data-active='false'] { visibility: hidden; pointer-events: none; }
+  .catalogue__detail[data-active='false'] { clip-path: inset(50%); pointer-events: none; }
   .catalogue__detail > p { margin: 0; }
   @container (width <= #{layout.$layout-quote-compact-width}) {
     .catalogue__stage { --catalogue-share: var(--layout-arc-compact-card-share); }
@@ -76,7 +76,7 @@
     .catalogue__reading { margin-block-start: 0; }
     .catalogue__details { display: block; }
     .catalogue__detail { inset-block-start: auto; }
-    .catalogue__detail[data-active='false'] { visibility: visible; }
+    .catalogue__detail[data-active='false'] { clip-path: none; }
     .catalogue__controls { display: none; }
   }
 }

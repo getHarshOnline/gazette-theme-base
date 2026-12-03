@@ -581,6 +581,7 @@
   .faq-item { border-block-end: var(--stroke-hair) solid var(--color-line); }
   .faq-item > summary { position: relative; display: flex; align-items: center; justify-content: space-between; gap: var(--space-5); padding: var(--space-4) 0; min-block-size: var(--target-project); cursor: pointer; list-style: none; font-size: var(--type-size-reading); line-height: var(--type-line-height-heading); }
   .faq-item > summary::-webkit-details-marker { display: none; }
+  .faq-item > summary > h3 { font: inherit; letter-spacing: inherit; margin: 0; }
   .faq-item > summary::after { content: ''; flex: none; inline-size: var(--space-3); block-size: var(--space-3); border-inline-end: var(--stroke-hair) solid currentColor; border-block-end: var(--stroke-hair) solid currentColor; transform: rotate(45deg); transition: transform var(--duration-feedback) var(--easing-productive); margin-inline-end: var(--space-2); }
   .faq-item[open] > summary::after { transform: rotate(225deg); }
   .faq-item__answer { max-inline-size: none; inline-size: 100%; padding-block: 0 var(--space-5); font-size: var(--type-size-reading); line-height: var(--type-line-height-reading); }
@@ -637,10 +638,10 @@
   .service-opening > :is(.service-example,[data-gazette-component='service-example']) { margin-block-start: var(--space-6); }
   .service-example { display: grid; gap: var(--space-5); align-items: start; margin: 0; }
   .service-example > figcaption { @include typography.reading-face(); font-size: var(--type-size-body); color: var(--color-muted); }
-  .service-example__conditions { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,var(--layout-track-min)),1fr)); gap: var(--space-5); margin: 0; align-items: stretch; }
-  .service-example__conditions > div { display: grid; min-inline-size: 0; gap: var(--space-3); align-content: start; }
-  .service-example__conditions dt { @include typography.display-face(); font-size: var(--type-size-h3); line-height: var(--type-line-height-heading); }
-  .service-example__conditions dd { margin: 0; }
+  .service-example__conditions { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,var(--layout-track-min)),1fr)); gap: var(--space-5); margin: 0; padding: 0; list-style: none; align-items: stretch; }
+  .service-example__conditions > li { display: grid; min-inline-size: 0; gap: var(--space-3); align-content: start; }
+  .service-example__conditions h3 { @include typography.display-face(); font-size: var(--type-size-h3); line-height: var(--type-line-height-heading); letter-spacing: inherit; margin: 0; }
+  .service-example__conditions p { margin: 0; }
   .service-example__conclusion { color: var(--color-ink); margin-block-start: 0; }
   .service-example__conclusion > p { margin: 0; font-size: var(--type-size-body); }
   .publication-body--services > [data-gazette-component='focus-reveal'] .focus-reveal { position: relative; padding-block: var(--space-6) var(--space-section); }

@@ -61,14 +61,14 @@ test('native empty island slot enhances its semantic fallback siblings, tracks t
   } finally {globalThis.ResizeObserver=saved.observer;globalThis.getComputedStyle=saved.style;}
 });
 
-test('the same decorative partial serves About and valid definition-list Service content', () => {
+test('the same decorative partial serves About and the service offerings list', () => {
   const read = path => readFileSync(new URL(path,import.meta.url),'utf8');
   const about = read('../templates/components/about-choice.html');
   const service = read('../templates/components/service-example.html');
   const material = read('../templates/partials/bookmark-material.html');
   assert.ok(about.includes('data-bookmark-card')); assert.ok(service.includes('data-bookmark-card'));
   for (const content of [about,service]) assert.ok(content.includes('base/partials/bookmark-material.html'));
-  assert.match(service, /<dl[\s\S]+<div[^>]+data-bookmark-card><dt>[\s\S]+<\/dt><dd>[\s\S]+<\/dd><\/div>/);
+  assert.match(service, /<ul[^>]+role="list">[\s\S]+<li[^>]+data-bookmark-card><h3>[\s\S]+<\/h3><p>[\s\S]+<\/p><\/li>/);
   assert.ok(material.includes('aria-hidden="true"'));
   assert.ok(!/tabindex|role="button"/.test(about+service), 'informational benefits do not acquire fake interactive semantics');
 });

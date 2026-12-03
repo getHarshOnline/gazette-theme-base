@@ -58,7 +58,7 @@ export function mount({ element }) {
   const intent = read('--layout-quote-drag-threshold');
   if (![...Object.values(p), viewportShare, intent].every(Number.isFinite)) return;
   const preference = motionPreference(document);
-  const original = cards.map(card => ({ style: card.getAttribute('style'), hidden: card.getAttribute('aria-hidden'), links: [...card.querySelectorAll('a')].map(link => [link, link.getAttribute('tabindex')]) }));
+  const originalStyles = cards.map(card => card.getAttribute('style'));
   const properties = ['--catalogue-field-width','--catalogue-field-offset','--catalogue-card-width','--catalogue-stage-height','--catalogue-origin','--catalogue-copy-overlap'];
   const oldProperties = properties.map(name => root.style.getPropertyValue(name));
   const cleanups = [], oldControls = controls.hidden;
@@ -68,6 +68,12 @@ export function mount({ element }) {
   const panels = cards.map(card=>{
     const copy=card.querySelector('.folder-card__copy'), panel=document.createElement('div');
     panel.className='catalogue__detail';
+    const title=copy.querySelector('h2,h3');
+    if(title) {
+      panel.setAttribute('role','group');
+      if(title.id)panel.setAttribute('aria-labelledby',title.id);
+      else panel.setAttribute('aria-label',title.textContent.trim());
+    }
     const moved=[...copy.children].filter(node=>!/^H[1-6]$/.test(node.tagName)).map(node=>{
       const marker=document.createComment('catalogue copy');copy.insertBefore(marker,node);panel.append(node);return {marker,node};
     });
@@ -128,7 +134,7 @@ export function mount({ element }) {
       }
       card.style.transform = `translate(-50%,-50%) translateX(${v.x??0}px) rotate(${v.angle}deg) translateY(${-v.radius}px) scale(${v.scale})`;
       card.style.opacity = String(v.opacity); card.style.zIndex = String(slot===front ? 100 : Math.min(98,v.z));
-      card.style.visibility = v.opacity ? 'visible' : 'hidden';
+      card.style.pointerEvents = v.opacity ? '' : 'none';
     });
     // Finite rows have no unseen lower ring. Let their caption follow the
     // actual visible envelope on the same clock as the selected card.
@@ -142,10 +148,6 @@ export function mount({ element }) {
     cards.forEach((card,i)=>{
       card.dataset.active = String(i === account);
       panels[i].panel.dataset.active=String(i===account);
-      panels[i].panel.inert=!printing&&i!==account;
-      panels[i].panel.setAttribute('aria-hidden',String(!printing&&i!==account));
-      card.setAttribute('aria-hidden', String(!printing && i !== account));
-      original[i].links.forEach(([link, tab]) => { if (!printing && i !== account) link.tabIndex = -1; else if (tab === null) link.removeAttribute('tabindex'); else link.setAttribute('tabindex',tab); });
     });
   }
   function measure() {
@@ -267,6 +269,14 @@ export function mount({ element }) {
     playbackController?.schedule();
   }
   buttons.forEach((button,i)=>listen(button,'click',()=>select(destination(i),button)));
+  cards.forEach((card,i)=>{
+    const revealFocusedEntry=event=>{
+      if(i===mod(index)||!event.target.matches(':focus-visible'))return;
+      select(destination(i)); settle();
+    };
+    listen(card,'focusin',revealFocusedEntry);
+    listen(panels[i].panel,'focusin',revealFocusedEntry);
+  });
   listen(previous,'click',()=>select(index-1,previous));
   listen(next,'click',()=>select(index+1,next));
   listen(root,'keydown',event=>{
@@ -276,6 +286,7 @@ export function mount({ element }) {
   listen(stage,'click',event=>{
     if(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey)return;
     if (suppressClick && event.detail) { suppressClick=false; event.preventDefault(); event.stopPropagation(); return; }
+    if (!event.detail && event.target.closest('a[href]')) return;
     const card=event.target.closest('.catalogue-entry'), slot=slots.find(slot=>slot.node===card), number=slot?slot.number%count:-1;
     if (number>=0 && number!==mod(index)) { event.preventDefault(); select(destination(number),next); }
   },true);
@@ -350,6 +361,6 @@ export function mount({ element }) {
     controls.hidden=oldControls;position.textContent='';
     panels.forEach(({moved})=>moved.forEach(({marker,node})=>marker.replaceWith(node)));root.insertBefore(controls,reading);reading.remove();
     properties.forEach((name,i)=>oldProperties[i]?root.style.setProperty(name,oldProperties[i]):root.style.removeProperty(name));
-    cards.forEach((card,i)=>{for(const [key,value] of [['style',original[i].style],['aria-hidden',original[i].hidden]])value===null?card.removeAttribute(key):card.setAttribute(key,value);delete card.dataset.active;original[i].links.forEach(([link,tab])=>tab===null?link.removeAttribute('tabindex'):link.setAttribute('tabindex',tab));});
+    cards.forEach((card,i)=>{const style=originalStyles[i];style===null?card.removeAttribute('style'):card.setAttribute('style',style);delete card.dataset.active;});
   };
 }
