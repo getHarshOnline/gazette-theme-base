@@ -42,8 +42,8 @@ Every page receives its own semantic, shell and applicable control checks. When 
 | --- | --- |
 | Document and chrome | One main and H1, optional independent heading/canonical expectations, unlinked masthead title on declared special pages, internal navigation and Back, compact menu, dialog focus and Escape |
 | Preferences | System palette versus the same explicit palette, explicit opposite palette, reduced-motion behavior and restoration |
-| Reading | Every native disclosure, nested disclosure access, Notes dialog, every outline anchor, all reading-sequence Next and Previous edges, boundaries, current markers, Back and Forward |
-| Cards | Every real slide in quote, catalogue, article, Search and discovery decks; active state, arrow boundaries, looping, link hit targets, image loading/source/geometry and drag where supported |
+| Reading | Article source order, named related navigation with inactive links, named footer links, every native disclosure, FAQ question headings and keyboard activation, Notes dialog, outline anchors, reading-sequence edges and browser history |
+| Cards | Every real slide in quote, catalogue, article, Search and discovery decks; active state, arrow boundaries, looping, link hit targets, images and drag where supported. Catalogue captions agree with their native cards and stay available to assistive technology. Decorative copies carry no links, and keyboard focus brings its card forward. Services exposes complete offerings as list items. |
 | Media | Each exposed viewer, current palette’s declared image, live vector identity, rendered zoom size, fit restoration, Escape and trigger focus |
 | Process and views | Every process step and radio-selected view, panel visibility and media |
 | Search | Native corpus identity, date and same-day timestamp ordering, undated results, author refinement, query/result/Back state, empty results and pagination reset |

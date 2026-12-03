@@ -5,6 +5,8 @@ import { must, observeInteractions } from "./support.mjs";
 import { httpURL } from "../lib/args.mjs";
 import { keepAnalyticsOff } from "../lib/browser.mjs";
 import { shell } from "./shell.mjs";
+import { semantics } from "./semantics.mjs";
+
 import { interactions } from "./interactions.mjs";
 import { search } from "./search.mjs";
 import { fallback } from "./fallback.mjs";
@@ -409,6 +411,8 @@ export async function runCase(browser, item, suite, options) {
     if (suite === "interactions") {
       await shell(env);
       await go(item.url);
+      await semantics(env);
+
       await interactions(env);
       if (env.item.kind === "search")
         await run({
