@@ -122,7 +122,7 @@ Keep the explanation beside the result.[^detail]
             document = documents[slug]
             assert len(classes(document, 'reading-document')) == 1, slug
             assert not classes(document, 'documentation-document'), slug
-            assert len(classes(document, 'reading-sidebar')) == 1, slug
+            assert len(classes(document, 'reading-metadata')) == 1, slug
             assert any(node['tag'] == 'html' and node['attrs'].get('data-page-mode') == 'reading' for node in nodes(document)), slug
             assert len([node for node in nodes(document) if node['tag'] == 'h1']) == 1, slug
         navigation = classes(documents['begin'], 'reading-corpus')
@@ -138,7 +138,7 @@ Keep the explanation beside the result.[^detail]
         assert 'A local detail' in text(classes(documents['standalone'], 'reading-outline')[0]), 'H3-only pages retain section navigation'
         configuration = documents['configuration']
         assert len(classes(configuration, 'reading-notes')) == 1
-        sidebar = classes(configuration, 'reading-sidebar')[0]
+        sidebar = classes(configuration, 'reading-metadata')[0]
         assert 'Example author' in text(sidebar)
         assert 'Example author. Configure a workspace.' in text(configuration)
         assert len(classes(configuration, 'reading-citation')) == 1

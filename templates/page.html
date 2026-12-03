@@ -121,7 +121,7 @@
     {% if overflow_label %}<span id="reading-overflow-label" hidden>{{ overflow_label }}</span>{% endif %}
     {% endif %}
 
-    {% if reading_surface %}<article class="reading-document">{% endif %}
+    {% if reading_surface %}<div class="reading-composition"><article class="reading-document"><div class="reading-opening">{% endif %}
     {% if reading_surface or container_page %}<header class="reading-page-header">{% endif %}
     {% if container_page or reading_surface %}
       {% include "base/partials/reading-context.html" %}
@@ -136,8 +136,16 @@
     </header>
     {% endif %}
     {% block lead %}{% endblock lead %}
+    {% if reading_surface %}</div>{% endif %}
 
     <div class="publication-layout{% if container_page %} publication-layout--framing{% endif %}">
+      {% if reading_surface %}
+      <div class="reading-metadata">
+      {{ metadata::credit(content=content,attributions=attributions,projects=projects,copy=presentation.chrome.regions | default(value=false)) }}
+      {{ metadata::classifications(entries=classifications,copy=presentation.chrome.regions | default(value=false)) }}
+      {{ metadata::keywords(entries=content.keywords | default(value=[]),copy=presentation.chrome.regions | default(value=false),search=presentation.search | default(value=false),source=serving_site) }}
+      </div>
+      {% endif %}
       {% if reading_surface %}<div class="reading-navigation">{% endif %}
       {% block outline %}
       {% if reading_surface %}
@@ -149,17 +157,8 @@
       </div>
       {% endif %}
       {% block publication_body %}{% include "base/partials/publication-body.html" %}{% endblock publication_body %}
-      {% if reading_surface %}
-      <aside class="reading-sidebar">
-      <div class="reading-metadata">
-      {{ metadata::credit(content=content,attributions=attributions,projects=projects,copy=presentation.chrome.regions | default(value=false)) }}
-      {{ metadata::classifications(entries=classifications,copy=presentation.chrome.regions | default(value=false)) }}
-      {{ metadata::keywords(entries=content.keywords | default(value=[]),copy=presentation.chrome.regions | default(value=false),search=presentation.search | default(value=false),source=serving_site) }}
-      </div>
-      {% include "base/partials/reading-related.html" %}
-      </aside>
-      {% endif %}
     </div>
+    {% if reading_surface %}<div class="reading-tail">{% endif %}
     {% if not container_contents_placed | default(value=false) %}{% include "base/partials/container-contents.html" %}{% endif %}
     {% block listing %}{% if is_search_page %}<div class="search-page__fallback">{% endif %}{% include "base/partials/listing.html" %}{% if is_search_page %}</div>{% endif %}{% endblock listing %}
     {% block apparatus %}
@@ -182,7 +181,10 @@
     {% endif %}
     {% endblock apparatus %}
     {% if reading_surface %}
+    </div>
     </article>
+    {% include "base/partials/reading-related.html" %}
+    </div>
     {% endif %}
     {% block closing %}
     {{ invitations::services(destination=services_link,copy=presentation.chrome.regions,source=serving_site,present=has_services_invitation,closing=true) }}

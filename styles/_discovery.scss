@@ -60,8 +60,9 @@
   .reading-card > .reading-list__metadata { font-size: var(--type-size-meta); }
   .reading-card > .reading-classifications { margin-block-start: auto; padding-block-start: var(--space-3); }
   .discovery-explorer--ready { display: grid; grid-template-columns: minmax(0,var(--layout-track-min)) minmax(0,1fr); align-items: center; gap: var(--space-3) var(--space-6); }
-  .discovery-explorer--ready > ul { display: grid; grid-template-columns: minmax(0,1fr); }
-  .discovery-explorer--ready .reading-card[hidden] { display: none; }
+  .discovery-explorer--ready > ul { position: relative; display: grid; grid-template-columns: minmax(0,1fr); }
+  // The preview shows one card while every destination stays available to assistive technology.
+  .discovery-explorer--ready [data-discovery-inactive] { position: absolute; inset: 0 0 auto; clip-path: inset(50%); pointer-events: none; }
   .discovery-map { position: relative; grid-row: 1 / span 2; aspect-ratio: 1; min-inline-size: 0; color: var(--color-muted); }
   .discovery-map > svg { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; fill: none; stroke: currentColor; stroke-width: var(--stroke-hair); opacity: var(--world-material-optical-edge); }
   .discovery-map__origin { position: absolute; inset-inline-start: 50%; inset-block-start: 50%; transform: translate(-50%,-50%); display: grid; place-items: center; inline-size: calc(100% - var(--target-project) * 2); padding: var(--space-3); @include optical.frame($radius: var(--radius-preview-frame)); background: var(--color-paper); text-align: center; font-size: var(--type-size-meta); line-height: var(--type-line-height-body); }
@@ -81,7 +82,7 @@
   @media print {
     .discovery-explorer--ready { display: block; }
     .discovery-explorer--ready > ul { display: grid; gap: var(--space-4); }
-    .discovery-explorer--ready .reading-card { display: block !important; break-inside: avoid; }
+    .discovery-explorer--ready .reading-card { position: static; clip-path: none; break-inside: avoid; }
     .discovery-map,.discovery-controls { display: none; }
   }
 

@@ -43,9 +43,6 @@ if (footerIconLinks.length) {
 }
 document.querySelectorAll('[data-search-shortcut]').forEach(hint => {
   hint.textContent = /Mac|iPhone|iPad/.test(globalThis.navigator?.platform || '') ? '⌘ K' : 'Ctrl K';
-  const trigger = hint.parentNode;
-  const label = trigger?.getAttribute('data-search-label');
-  if (label) trigger.setAttribute('aria-label', `${label}, ${hint.textContent}`);
 });
 const fullSearchPage = document.querySelector('.search-page');
 if (fullSearchPage) {
@@ -162,6 +159,17 @@ const readingPosition = mountReadingPosition();
 const readingNavigation = mountReadingNavigation({ position: readingPosition, header, closeMenu });
 closeReadingNavigation = () => readingNavigation?.close();
 mountReadingFocus({ position: readingPosition, navigation: readingNavigation });
+const readingComposition = document.querySelector('.reading-composition:has(> .reading-resources)');
+const readingCredit = readingComposition?.querySelector('.reading-metadata');
+if (readingCredit && typeof ResizeObserver !== 'undefined') {
+  const alignReadingRail = () => {
+    const height = readingCredit.getBoundingClientRect().height;
+    readingComposition.style.setProperty('--reading-credit-height', `${height}px`);
+  };
+  alignReadingRail();
+  readingComposition.classList.add('reading-composition--aligned');
+  new ResizeObserver(alignReadingRail).observe(readingCredit);
+}
 
 const shell = document.querySelector('[data-shell]');
 let dismissForNavigation = null;

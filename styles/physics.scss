@@ -218,21 +218,20 @@
   .shell__tenant[data-tenant='notes'] { padding-inline-end: var(--space-3); scrollbar-gutter: stable; @include typography.reading-face(); font-size: var(--type-size-reading); line-height: var(--type-line-height-reading); }
   .shell__tenant .reading-notes__body { padding-block-start: 0; }
   // Scrollports clip outside outlines; keep keyboard focus inside the reached control.
-  :is(.reading-navigation,.reading-sidebar,.reading-outline,.reading-corpus,.shell__tenant) { --focus-ring-offset: calc(-1 * var(--focus-width)); }
+  :is(.reading-navigation,.reading-metadata,.reading-composition > .reading-resources,.reading-outline,.reading-corpus,.shell__tenant) { --focus-ring-offset: calc(-1 * var(--focus-width)); }
   @media print {
     .reading-notes-trigger,.shell__dialog,.shell__dialog::backdrop { display: none !important; }
     :root { color-scheme: light !important; overflow: visible !important; }
     body { color: var(--color-ink); background: var(--color-paper); }
     .skip-link,.frame__menu,.frame__directory,.shell__tools { display: none !important; }
-    .frame__header,.reading-navigation,.reading-sidebar,.reading-margin,.reading-outline,.reading-corpus { position: static !important; max-block-size: none !important; overflow: visible !important; }
+    .frame__header,.reading-navigation,.reading-metadata,.reading-composition > .reading-resources,.reading-margin,.reading-outline,.reading-corpus { position: static !important; max-block-size: none !important; overflow: visible !important; }
     .publication-layout { display: flex !important; flex-direction: column; }
     .publication-layout > .publication-body { order: 0; }
     .publication-body :is(h1,h2,h3,h4,h5,h6,.markdown-alert-title),.reading-notes__body :is(h2,h3,h4,h5,h6,.markdown-alert-title) { break-after: avoid; }
     .publication-layout > .reading-navigation { order: 1; display: block !important; inline-size: 100%; }
-    .reading-sidebar { display: contents !important; }
-    .reading-sidebar > .reading-metadata { order: -1; }
-    .reading-sidebar > .reading-resources { order: 2; }
-    .reading-document + .services-closing { display: none; }
+    .reading-composition,.reading-document { display: block; }
+    .publication-layout > .reading-metadata { order: -1; }
+    .reading-composition + .services-closing { display: none; }
     .reading-corpus,.reading-outline--local > details:not(.reading-citation):not(.reading-tools),.reading-tools > summary,.reading-tools .reading-sections { display: none !important; }
     .reading-tools::details-content { display: block !important; content-visibility: visible !important; }
     .reading-tools > .reading-tools__body { display: block !important; }
@@ -299,19 +298,23 @@
     :root:not([data-page-mode='home']) .frame__directory:has(.frame__nav[data-collapsed='false']) .shell__tools { flex-direction: column; align-items: start; }
   }
   @media (width < layout.$layout-breakpoint-reading) {
-    .reading-document > .publication-layout { grid-template-columns: minmax(0,1fr) minmax(0,min(100%,var(--layout-reading-measure))) minmax(0,1fr); grid-template-rows: auto; grid-template-areas: ". metadata ." ". navigation ." ". body ." "related related related"; gap: var(--space-5) 0; }
+    .reading-composition { grid-template-columns: minmax(0,1fr); grid-template-rows: repeat(4,auto); }
+    .reading-document { grid-area: 1 / 1 / 5 / 2; }
+    .reading-opening { grid-area: 1 / 1 / 2 / 2; }
+    .reading-tail { grid-area: 4 / 1 / 5 / 2; }
+    .reading-document > .publication-layout { grid-area: 2 / 1 / 3 / 2; grid-template-columns: minmax(0,1fr) minmax(0,min(100%,var(--layout-reading-measure))) minmax(0,1fr); grid-template-rows: auto; grid-template-areas: ". metadata ." ". navigation ." ". body ."; gap: var(--space-5) 0; }
     .reading-document .publication-body { inline-size: 100%; max-inline-size: var(--layout-reading-measure); margin-inline: auto; }
-    :is(.reading-navigation,.reading-sidebar) { position: static; max-block-size: none; overflow: visible; }
+    :is(.reading-navigation,.reading-metadata,.reading-composition > .reading-resources) { position: static; max-block-size: none; overflow: visible; }
     .reading-navigation { --reading-placement: flow; }
-    .reading-sidebar { display: contents; }
-    .reading-sidebar > .reading-metadata { grid-area: metadata; }
-    .reading-sidebar > .reading-resources { grid-area: related; }
+    .reading-document .reading-metadata { grid-area: metadata; max-block-size: none; }
+    .reading-document .reading-navigation { grid-area: navigation; }
+    .reading-document .publication-body { grid-area: body; }
 
     .reading-document :is(.reading-metadata,.reading-navigation) { inline-size: 100%; }
-    .reading-document .reading-resources { margin-block-start: var(--space-6); }
-    .reading-document .discovery-explorer--ready { grid-template-columns: minmax(0,var(--layout-track-min)) minmax(0,1fr); }
-    .reading-document .discovery-map { grid-row: 1 / span 2; }
-    .reading-document .discovery-controls { grid-column: 2; }
+    .reading-composition > .reading-resources { grid-area: 3 / 1 / 4 / 2; max-block-size: none; margin-block-start: calc(var(--space-5) + var(--space-6)); }
+    .reading-composition .discovery-explorer--ready { grid-template-columns: minmax(0,var(--layout-track-min)) minmax(0,1fr); }
+    .reading-composition .discovery-map { grid-row: 1 / span 2; }
+    .reading-composition .discovery-controls { grid-column: 2; }
     .reading-outline--local { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-5); }
     .reading-outline--local > * + * { margin-block-start: 0; }
     .reading-outline--local > details[open] { flex-basis: 100%; }
@@ -337,8 +340,8 @@
     .frame__nav a { display: flex; font-size: var(--type-size-body); }
     .shell__tools { order: 4; inline-size: 100%; padding-block: var(--space-3); }
     :is(.reading-outline,.reading-corpus) ol { columns: auto; }
-    .reading-document .discovery-explorer--ready { grid-template-columns: minmax(0,1fr); }
-    .reading-document .discovery-controls { grid-column: 1; }
+    .reading-composition .discovery-explorer--ready { grid-template-columns: minmax(0,1fr); }
+    .reading-composition .discovery-controls { grid-column: 1; }
     main { padding: var(--space-7) var(--space-5); }
     :is(.reading-outline,.reading-corpus) summary { padding-block: var(--space-2); }
     h1 { font-size: var(--type-size-display-2); }

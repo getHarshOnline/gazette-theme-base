@@ -532,7 +532,7 @@ def verify(output, base_url="https://example.test/mount/", model=None, namespace
     assert (preferred_class in first) == preferred_sources, "preferred-source presence must match the configured page policy"
     if preferred_sources:
         assert first.count(preferred_class) == 1
-        sidebar = next(node for node in nodes(Document(first).root) if node["attrs"].get("class") == "reading-sidebar")
+        sidebar = next(node for node in nodes(Document(first).root) if node["attrs"].get("class") == "reading-resources")
         action = next(node for node in nodes(sidebar) if node["tag"] == "a" and preferred_class in node["attrs"].get("class", "").split())
         assert action["attrs"]["href"] == "https://www.google.com/preferences/source?q=example.test"
         assert "control--quiet" in action["attrs"]["class"].split()
@@ -813,7 +813,9 @@ def verify(output, base_url="https://example.test/mount/", model=None, namespace
     assert sum('services-invitation' in node['attrs'].get('class', '').split() for node in nodes(reading_document)) == 0
     assert 'class="services-closing"' not in first, 'reading pages do not inherit a commercial closing from a footer link'
     assert first.index('class="reading-page-header"') < first.index('class="publication-body"'), 'the source order introduces the title before the article'
-    assert 'reading-sidebar' in first, 'supporting information has one shared sidebar'
+    assert first.index('class="reading-metadata"') < first.index('class="publication-body"'), 'credit precedes the prose'
+    assert first.index('</article>') < first.index('id="base:related-heading"'), 'related navigation follows the article'
+    assert 'aria-labelledby="base:related-heading"' in first
     assert 'class="services-closing"' not in read('home'), 'home does not acquire an automatic services panel'
     assert 'class="services-closing"' not in read('documentation'), 'the native services destination owns its actual funnel'
 
@@ -1007,7 +1009,7 @@ def verify(output, base_url="https://example.test/mount/", model=None, namespace
     assert 'class="reading-outline reading-outline--local"' in documentation
     assert 'documentation-document' not in documentation
     assert 'reading-corpus' not in documentation, 'a standalone guide reserves no invented product outline'
-    assert 'class="reading-sidebar"' in documentation
+    assert 'class="reading-metadata"' in documentation
     assert 'data-page-mode="reading"' in documentation
     nested_context = region(read("nested"), "reading-context")
     assert 'Root corpus' in nested_context, 'the actual parent remains reachable'

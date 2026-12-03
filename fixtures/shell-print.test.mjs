@@ -69,7 +69,7 @@ function fixture({ nativeOpen = false, searchReturn = false, mediaView = false, 
   document.selectors = new Map([['[data-shell]', shell], ['.reading-notes', disclosure],
     ['.reading-outline', []], ['details.reading-citation,details.reading-tools,details.reading-keywords', [resources,tools,keywords]], ['[data-command-trigger]', [notesTrigger, settingsTrigger]]]);
   const shortcutTrigger = new Element('shortcut trigger'), shortcutHint = new Element('shortcut hint');
-  shortcutTrigger.setAttribute('data-search-label', searchLabel);
+  shortcutTrigger.setAttribute('aria-label', searchLabel);
   shortcutTrigger.append(shortcutHint);
   document.selectors.set('[data-search-shortcut]', [shortcutHint]);
   let header = null, menu = null, search = null, searchInput = null, searchTrigger = null;
@@ -321,7 +321,7 @@ test('header search stays native and named while its icon and shortcut are decor
   assert.ok(header.indexOf('base/partials/search-trigger.html') > header.indexOf('class="frame__brand"'));
   assert.ok(header.indexOf('base/partials/search-trigger.html') < header.indexOf('class="frame__directory"'));
   assert.match(trigger, /aria-keyshortcuts="Meta\+K Control\+K"/);
-  assert.match(trigger, /aria-label="{{ copy.search.trigger_label }}, ⌘ K"/);
+  assert.match(trigger, /aria-label="{{ copy.search.trigger_label }}"/);
   assert.match(trigger, /<a[^>]+href="{{ fallback.route.url }}"/);
   assert.match(trigger, /<kbd data-search-shortcut aria-hidden="true">/);
   assert.ok(!shell.includes('shell__search-page'), 'no duplicate Search entry in the directory');
@@ -329,12 +329,11 @@ test('header search stays native and named while its icon and shortcut are decor
 });
 
 
-test('Search names retain the localized action and match the visible platform shortcut', () => {
+test('Search retains its localized name when the displayed shortcut changes', () => {
   for (const [platform, shortcut] of [['MacIntel', '⌘ K'], ['Win32', 'Ctrl K'], ['Linux x86_64', 'Ctrl K']]) {
     const f = fixture({ platform, searchLabel: 'Rechercher' });
     assert.equal(f.shortcutHint.textContent, shortcut);
-    assert.equal(f.shortcutTrigger.getAttribute('aria-label'), `Rechercher, ${shortcut}`);
-    assert.equal(f.shortcutTrigger.getAttribute('data-search-label'), 'Rechercher');
+    assert.equal(f.shortcutTrigger.getAttribute('aria-label'), 'Rechercher');
   }
 });
 

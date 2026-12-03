@@ -18,8 +18,8 @@
 {% if has_related or preferred_source_action %}
 <div class="reading-resources">
 {% if has_related %}
-<h2>{{ related_label }}</h2>
-<nav class="reading-related discovery-explorer" aria-label="{{ related_label }}" data-discovery-origin="{{ content.title }}" data-discovery-previous="{{ presentation.chrome.regions | get(key='base:related-previous', default='') }}" data-discovery-next="{{ presentation.chrome.regions | get(key='base:related-next', default='') }}">
+<h2 id="base:related-heading">{{ related_label }}</h2>
+<nav class="reading-related discovery-explorer" aria-labelledby="base:related-heading" data-discovery-origin="{{ content.title }}" data-discovery-previous="{{ presentation.chrome.regions | get(key='base:related-previous', default='') }}" data-discovery-next="{{ presentation.chrome.regions | get(key='base:related-next', default='') }}">
   <ul>
   {% for item in reading_choices %}
     <li class="reading-card card-surface">

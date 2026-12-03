@@ -6,10 +6,10 @@
 {% set action = copy | get(key="base:services-action", default="") %}
 {% if invitation and action %}
 {% if closing %}<div class="services-closing">{% endif %}
-<section class="focus-reveal focus-reveal--centred" data-focus-reveal data-focus-mode="once">
+<section class="focus-reveal focus-reveal--centred"{% if closing %} aria-labelledby="base:services-heading"{% endif %} data-focus-reveal data-focus-mode="once">
 <div class="services-invitation focus-reveal__content">
-  <h2>{{ invitation }}</h2>
-  <a class="control control--primary" data-enquiry-button="services-invitation" href="{{ destination.destination.route.url }}" {{ links::attributes(copy=copy, source=source, site=destination.destination.content.site, content_id=destination.destination.content.id, target=destination.destination.content.presentation | default(value=false)) }}>{{ action }}</a>
+  <h2{% if closing %} id="base:services-heading"{% endif %}>{{ invitation }}</h2>
+  <a class="control control--primary"{% if closing %} id="base:services-action" aria-labelledby="base:services-action base:services-heading"{% endif %} data-enquiry-button="services-invitation" href="{{ destination.destination.route.url }}" {{ links::attributes(copy=copy, source=source, site=destination.destination.content.site, content_id=destination.destination.content.id, target=destination.destination.content.presentation | default(value=false)) }}>{{ action }}</a>
 </div>
 </section>
 {% if closing %}</div>{% endif %}

@@ -7,7 +7,10 @@ export function mountReadingFocus({ position, navigation } = {}) {
   if (!article || !button || !enterLabel || !exitLabel) return null;
   const home = button.parentNode, next = button.nextSibling;
   const candidates = [...article.querySelectorAll('.reading-corpus,.reading-metadata,.reading-resources,.reading-apparatus,.reading-notes-trigger,.reading-outline .reading-citation')];
-  const closing = article.nextElementSibling;
+  const composition = article.closest('.reading-composition');
+  const resources = composition?.querySelector(':scope > .reading-resources');
+  if (resources) candidates.push(resources);
+  const closing = (composition || article).nextElementSibling;
   if (closing?.matches('.services-closing')) candidates.push(closing);
   let active = false, printing = false, placement = null;
   const muted = new Map();

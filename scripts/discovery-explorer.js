@@ -48,7 +48,6 @@ export function mountDiscoveryExplorer(root) {
   const previous = arrow(previousLabel, '←'), next = arrow(nextLabel, '→');
   const position = doc.createElement('output'); position.setAttribute('aria-live', 'polite'); position.setAttribute('aria-atomic', 'true');
   controls.append(previous, position, next);
-  const originals = cards.map(card => ({ hidden: card.hidden }));
   const cleanups = [];
   let selected = 0, printing = false, drag = null;
   const listen = (node, type, callback, options) => {
@@ -59,7 +58,7 @@ export function mountDiscoveryExplorer(root) {
     // Hover must never hide a focused destination or interrupt text selection.
     if (preview && cards.some(card => card.contains(doc.activeElement))) return;
     selected = wrapChoice(index, cards.length);
-    cards.forEach((card, i) => { card.hidden = !printing && i !== selected; });
+    cards.forEach((card, i) => card.toggleAttribute('data-discovery-inactive', !printing && i !== selected));
     choices.forEach((choice, i) => choice.setAttribute('aria-pressed', String(i === selected)));
     position.textContent = `${selected + 1} / ${cards.length}`;
   }
@@ -68,6 +67,7 @@ export function mountDiscoveryExplorer(root) {
     listen(choice, 'focus', () => select(index));
     listen(choice, 'pointerenter', event => { if (event.pointerType !== 'touch') select(index, { preview: true }); });
   });
+  cards.forEach((card, index) => listen(card, 'focusin', () => select(index)));
   listen(previous, 'click', () => select(selected - 1));
   listen(next, 'click', () => select(selected + 1));
   listen(controls, 'keydown', event => {
@@ -99,7 +99,7 @@ export function mountDiscoveryExplorer(root) {
   return () => {
     cleanups.forEach(cleanup => cleanup()); map.remove(); controls.remove();
     root.classList.remove('discovery-explorer--ready');
-    cards.forEach((card, index) => { card.hidden = originals[index].hidden; });
+    cards.forEach(card => card.removeAttribute('data-discovery-inactive'));
   };
 }
 
