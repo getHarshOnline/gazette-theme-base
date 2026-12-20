@@ -2,17 +2,14 @@
 @use '../tokens/scss/layout';
 
 // Keep a legible bed beneath the controls; its edge fades below the bar.
-// Only the backdrop is filtered, leaving text and hit targets sharp.
+// The bed is opaque. Fade its edge without resampling the page beneath it.
 @mixin header {
   @media screen {
     :root:is(:not([data-page-mode='home']),:has([data-gazette-component='ambient-hero'])) .frame__header { isolation: isolate; background: transparent; }
     :root:is(:not([data-page-mode='home']),:has([data-gazette-component='ambient-hero'])) .frame__header::before { content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--frame-surface,var(--color-paper)); }
-    @supports (backdrop-filter: blur(1px)) {
+    @supports (mask-image: linear-gradient(black,transparent)) or (-webkit-mask-image: linear-gradient(black,transparent)) {
       :root:is(:not([data-page-mode='home']),:has([data-gazette-component='ambient-hero'])) .frame__header::before {
         inset-block-end: calc(-1 * var(--space-3));
-        background: var(--frame-surface,var(--color-paper));
-        backdrop-filter: blur(var(--world-material-optical-blur)) Saturate(var(--world-material-optical-saturation));
-        -webkit-backdrop-filter: blur(var(--world-material-optical-blur)) Saturate(var(--world-material-optical-saturation));
         mask-image: linear-gradient(to bottom,black calc(100% - var(--space-3)),transparent);
         -webkit-mask-image: linear-gradient(to bottom,black calc(100% - var(--space-3)),transparent);
       }

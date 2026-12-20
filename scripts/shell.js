@@ -89,6 +89,28 @@ if (header) {
   measureChrome();
 }
 
+// Large stationary cards can sample the backdrop again when scrolling stops.
+// Write only on the two edges of a scroll, without reading layout on each frame.
+const surface = document.querySelector('main');
+if (surface?.querySelector('.destination-set > .destination.card-surface, .search-page__center.card-surface')) {
+  let moving = false, idle;
+  const restore = () => {
+    clearTimeout(idle);
+    if (moving) surface.classList.remove('page-scrolling');
+    moving = false;
+  };
+  document.addEventListener('scroll', () => {
+    if (!moving) surface.classList.add('page-scrolling');
+    moving = true;
+    if (!('onscrollend' in document)) {
+      clearTimeout(idle);
+      idle = setTimeout(restore, 150);
+    }
+  }, { passive: true });
+  document.addEventListener('scrollend', restore);
+  window.addEventListener('pagehide', restore);
+}
+
 const menu = header?.querySelector('.frame__menu');
 const navigation = header?.querySelector('.frame__nav');
 let closeMenu = () => {};

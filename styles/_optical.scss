@@ -60,6 +60,10 @@
     backdrop-filter: var(--card-surface-filter,blur(var(--world-material-optical-blur)));
   }
   #{$surface}#{$direct} { backdrop-filter: none; }
+  // Keep the tint while the page moves. Decks retain their own active face.
+  main.page-scrolling :is(.destination-set > .destination, .search-page__center).card-surface {
+    backdrop-filter: none;
+  }
   // Only the selected reading face filters the deck behind it. Neighbouring
   // titles remain visible beside the face, never through its reading text.
   #{$surface}:where([data-depth-active],[data-search-active]) {
