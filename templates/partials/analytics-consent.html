@@ -10,6 +10,12 @@
 {% endfor %}
 {% if analytics and analytics.state == "available" and analytics_privacy and analytics_copy_ready and content is defined and content.id is defined and content.site is defined and route is defined and route.canonical_url is defined %}
 {% set analytics_campaigns = analytics_copy | get(key="base:analytics-campaigns", default="") %}
+{%- for key, group in analytics_copy -%}
+  {%- if key is starting_with("base:analytics-campaigns-") and group -%}
+    {%- if analytics_campaigns %}{% set_global analytics_campaigns = analytics_campaigns ~ ", " %}{% endif -%}
+    {%- set_global analytics_campaigns = analytics_campaigns ~ group -%}
+  {%- endif -%}
+{%- endfor %}
 {% set analytics_sites = analytics_copy | get(key="base:analytics-sites", default="") %}
 {% set analytics_referrers = analytics_copy | get(key="base:analytics-referrers", default="") %}
 {% set analytics_docs = analytics_copy | get(key="base:analytics-docs-hosts", default="") %}

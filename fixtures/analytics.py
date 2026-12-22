@@ -129,6 +129,8 @@ A neutral specimen plays in the browser's own player.
             omitted = {'missing-copy': 'banner-title', 'missing-version': 'consent-version'}.get(name)
             chrome += '\n' + '\n'.join(f'"base:analytics-{key}"={json.dumps(value)}' for key, value in copy.items() if key != omitted)
             chrome += '\n"base:analytics-sites"="site:feeds=example.test"\n"base:analytics-release"="fixture-2026"\n"base:analytics-campaigns"="youtube/social/fixture-newsletter/fixture-channel"\n"base:analytics-referrers"="example.com, search.example.com"\n"base:analytics-docs-hosts"="docs.example.com"\n"base:newsletter-campaign"="fixture-newsletter"\n"base:newsletter-url"="https://newsletter.example.test/subscribe"\n"base:newsletter-action"="Sign up for the newsletter"\n"base:newsletter-source"="example.test"'
+            chrome += '\n"base:analytics-campaigns-letters"="newsletter/referral/series/issue-one"'
+            chrome += '\n"base:analytics-campaigns-events"="calendar/referral/meetings/invitation"'
             parts = ['[composition]\ntheme={package="theme:base"}\nnavigation=[' + newsletter + ']\nfooter=[' + ','.join(footer) + ']', chrome,
                      '[[principals]]\nid="person:writer"\nkind="person"\nname="A Writer"',
                      '[[sites]]\nid="site:feeds"\npublisher="person:writer"\ndeployable=false',
@@ -198,6 +200,8 @@ A neutral specimen plays in the browser's own player.
                 assert [item['value'] for item in parsed.inputs] == ['allow', 'decline']
                 assert 'checked' in parsed.inputs[1]
                 binding = json.loads(parsed.binding)
+                assert binding['campaigns'] == ('youtube/social/fixture-newsletter/fixture-channel, '
+                                                'calendar/referral/meetings/invitation, newsletter/referral/series/issue-one')
                 assert binding['binding'] == {'contract': 'publication-analytics-v1', 'measurement_id': 'G-EXAMPLE'}
                 assert binding['consentVersion'] == 'initial' and binding['publicPageUrl'] == args.base_url
                 assert binding['coordinates'] == {'site': 'site:feeds', 'content_id': 'page:home'}
