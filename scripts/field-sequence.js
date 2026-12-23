@@ -194,6 +194,16 @@ export function mountFieldSequence({ element, field, pixelRatio, createRenderer,
     }else target.scrollIntoView({block:'start',behavior:'instant'});
     if(focus){const previous=target.getAttribute('tabindex');target.tabIndex=-1;target.focus({preventScroll:true});restore(target,'tabindex',previous);}
   }
+  // A first frame can arrive while the reader is inspecting a still.
+  // Let the dialog return focus before replacing the document under it.
+  let waitingForStill = false;
+  function reconsiderStill() {
+    if (waitingForStill) schedule();
+  }
+  on(story, 'focusout', reconsiderStill);
+  on(document, 'close', reconsiderStill, {capture:true});
+  on(window, 'pointerup', reconsiderStill, {capture:true});
+  on(window, 'pointercancel', reconsiderStill, {capture:true});
   function state(){
     if(disposed)return;
     const allowed=preference()&&!printing&&!failed&&!lost&&!tooSmall;
@@ -205,14 +215,22 @@ export function mountFieldSequence({ element, field, pixelRatio, createRenderer,
       if(occupied&&!printing){pendingTarget=null;target.scrollIntoView({block:'start',behavior:'instant'});}
     }
     if(active&&!drawn){
-      const target=pendingTarget || (hasDrawn && !printReturn ? sections.find(section=>{
+      if (document.querySelector('dialog[open]') ||
+          (document.activeElement !== pendingTarget && story.contains(document.activeElement)) ||
+          story.querySelector(':is(a, button):active')) {
+        waitingForStill = true;
+        stop();
+        position();
+        return;
+      }
+      const target=pendingTarget || ((hasDrawn || waitingForStill) && !printReturn ? sections.find(section=>{
         const b=section.getBoundingClientRect();return b.bottom>height*.5&&b.top<height;
       }) : null);
       acquire();if(failed||lost||!renderer)return;
       try{
         if(!frame(performance.now(),true)){position();schedule();return;}
       }catch{failed=true;stop();return;}
-      drawn=true;hasDrawn=true;wrapper.dataset.islandState='drawn';
+      waitingForStill=false;drawn=true;hasDrawn=true;wrapper.dataset.islandState='drawn';
       if(!fits()){tooSmall=true;state();return;}
       if(printReturn){
         const r=printReturn;printReturn=null;

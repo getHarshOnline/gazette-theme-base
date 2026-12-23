@@ -274,3 +274,77 @@ test('the closing fragment keeps the action available at a rounded scroll positi
     dispose();
   } finally { e.restore(); }
 });
+
+test('a late field keeps the still through a press, inspection and focus return', () => {
+  const e = environment();
+  try {
+    const button = new e.Node();
+    e.sections[4].append(button);
+    let pressed = false, inspecting = false;
+    const query = document.querySelector;
+    document.querySelector = selector => selector === 'dialog[open]' ? inspecting && {} : query(selector);
+    const find = e.story.querySelector.bind(e.story);
+    e.story.querySelector = selector => selector === ':is(a, button):active'
+      ? (pressed ? button : null) : find(selector);
+    e.pending = true;
+    const dispose = e.mount();
+    scrollY = 2400;
+    pressed = true;
+    e.pending = false;
+    e.tick();
+    assert.notEqual(e.wrapper.dataset.islandState, 'drawn');
+    assert.equal(e.rafs.size, 0);
+    pressed = false;
+    inspecting = true;
+    window.dispatchEvent(new Event('pointerup'));
+    e.tick();
+    assert.notEqual(e.wrapper.dataset.islandState, 'drawn');
+    inspecting = false;
+    document.dispatchEvent(new Event('close'));
+    button.focus();
+    e.tick();
+    assert.equal(document.activeElement, button);
+    assert.notEqual(e.wrapper.dataset.islandState, 'drawn');
+    assert.ok(e.sections.every(section => !section.inert));
+    const link = new e.Node();
+    link.href = '/about/';
+    e.sections[4].append(link);
+    e.story.dispatchEvent(new Event('focusout'));
+    link.focus();
+    e.tick();
+    assert.equal(document.activeElement, link);
+    assert.notEqual(e.wrapper.dataset.islandState, 'drawn');
+    assert.equal(e.rafs.size, 0);
+    document.activeElement = null;
+    e.story.dispatchEvent(new Event('focusout'));
+    e.tick();
+    assert.equal(e.wrapper.dataset.islandState, 'drawn');
+    assert.equal(scrollY, 4.05 * 600 * 1.85);
+    assert.equal(e.sections[4].inert, false);
+    dispose();
+  } finally { e.restore(); }
+});
+
+test('keyboard focus postpones activation and a later inspection leaves a running field alone', () => {
+  const e = environment();
+  try {
+    const button = new e.Node();
+    e.sections[1].append(button);
+    button.focus();
+    const dispose = e.mount();
+    assert.equal(e.draws.length, 0);
+    assert.equal(e.rafs.size, 0);
+    document.activeElement = null;
+    e.story.dispatchEvent(new Event('focusout'));
+    e.tick();
+    assert.equal(e.wrapper.dataset.islandState, 'drawn');
+    const before = e.draws.length;
+    const query = document.querySelector;
+    document.querySelector = selector => selector === 'dialog[open]' ? {} : query(selector);
+    window.dispatchEvent(new Event('scroll'));
+    e.tick();
+    assert.equal(e.wrapper.dataset.islandState, 'drawn');
+    assert.ok(e.draws.length > before);
+    dispose();
+  } finally { e.restore(); }
+});
