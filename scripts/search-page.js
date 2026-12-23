@@ -220,6 +220,23 @@ export function mountSearchPage(root, binding, { preparation = null, workerURL }
     });
     if (explorer) selectContext(0);
   };
+  // Pressing Return can repeat a live query before the worker replies. Share
+  // only that pending lookup. Each caller still checks its own render revision.
+  let pendingBrowse;
+  const browse = selected => {
+    const prior = pendingBrowse?.selected;
+    if (prior && pendingBrowse.index === index && prior.query === selected.query &&
+        prior.sort === selected.sort && prior.page === selected.page &&
+        dimensions.every(key => prior.filters[key] === selected.filters[key])) return pendingBrowse.result;
+    const result = browseSearch(index, selected, pageSize);
+    if (result instanceof Promise) {
+      const request = { index, selected, result };
+      pendingBrowse = request;
+      const clear = () => { if (pendingBrowse === request) pendingBrowse = null; };
+      result.then(clear, clear);
+    }
+    return result;
+  };
   const render = (history = null) => {
     initialResultsPending = false;
     const revision = ++renderRevision;
@@ -244,7 +261,7 @@ export function mountSearchPage(root, binding, { preparation = null, workerURL }
       };
       if (selected.page <= pages) return withFacets(result);
       selected = { ...selected, page: pages };
-      return whenReady(browseSearch(index, selected, pageSize), withFacets);
+      return whenReady(browse(selected), withFacets);
     };
     const fail = error => {
       if (!current()) return false;
@@ -286,7 +303,7 @@ export function mountSearchPage(root, binding, { preparation = null, workerURL }
       return true;
     };
     try {
-      const result = whenReady(browseSearch(index, selected, pageSize), apply);
+      const result = whenReady(browse(selected), apply);
       return result instanceof Promise ? result.catch(fail) : result;
     } catch (error) { return fail(error); }
   };

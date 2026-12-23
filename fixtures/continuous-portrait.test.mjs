@@ -13,10 +13,13 @@ import { ContinuousGaze, gazeFrame, gazeLoadOrder } from '../scripts/continuous-
 const source = readFileSync(new URL('../scripts/continuous-portrait.js', import.meta.url), 'utf8')
   .replace(/^import .*;\n/gm, '').replace('export function ', 'function ');
 
-function fixture({ stillPicture = false, stillSrcset = false, invalidToken = false, gpuAvailable = false, modeSources = false, darkMode = false, introTyping = false, reducedMotion = false, resourceSources = false, delayedStill = false, sharedReveal = false } = {}) {
+function fixture({ stillPicture = false, stillSrcset = false, invalidToken = false, gpuAvailable = false, sampled = false, modeSources = false, darkMode = false, introTyping = false, reducedMotion = false, resourceSources = false, delayedStill = false, sharedReveal = false } = {}) {
   const observers = [], canvases = [], requests = [], bitmaps = [], poseSamples = [], pending = new Map(), frames = new Map(), timers = new Map();
   let active = 0, peak = 0, frameId = 0, resets = 0, leaves = 0, pulses = 0;
   const gpuCalls = { draws: 0, resets: 0, destroys: 0 };
+  const paints = { sample: 0, fallback: 0, reveal: 0, mask: 0 };
+  const tokens = { '--motion-portrait-glyph-cycle': '1s', '--gaze-idle-after': '4s',
+    '--gaze-head-clamp': '.2', '--gaze-pointer-margin': '.1' };
   const typingCalls = { starts: 0, finishes: 0, destroys: 0 };
   class Surface extends EventTarget {
     constructor() {
@@ -92,15 +95,15 @@ function fixture({ stillPicture = false, stillSrcset = false, invalidToken = fal
       draw(_context, poses) { gpuCalls.draws++; return Boolean(poses.front); },
       reset() { gpuCalls.resets++; }, destroy() { gpuCalls.destroys++; },
     } : null,
-    createPortraitGlyphs: () => ({ draw() {}, drawSample: () => true }),
+    createPortraitGlyphs: () => ({ draw() { paints.fallback++; }, drawSample() { paints.sample++; return true; } }),
     createTypingReveal: () => ({ start() { typingCalls.starts++; }, finish() { typingCalls.finishes++; }, destroy() { typingCalls.destroys++; } }),
-    createPortraitReveal: () => ({ draw() {}, applyPortraitMask() {}, reset() { resets++; }, point() {}, pulse() { pulses++; }, obscures() { return 0; }, leave() { leaves++; } }),
-    samplePose: (_model, buffers) => { poseSamples.push(Object.keys(buffers)); return null; }, createImageBitmap,
+    createPortraitReveal: () => ({ draw() { paints.reveal++; }, applyPortraitMask() { paints.mask++; }, reset() { resets++; }, point() {}, pulse() { pulses++; }, obscures() { return 0; }, leave() { leaves++; } }),
+    samplePose: (_model, buffers) => { poseSamples.push(Object.keys(buffers)); return sampled ? {} : null; }, createImageBitmap,
     location: { href: 'https://example.test/' }, innerHeight: 900, devicePixelRatio: 1,
     performance: { now: () => 1000 },
     setTimeout(callback, duration) { const id = Symbol(); timers.set(id, { callback, duration }); return id; },
     clearTimeout(id) { timers.delete(id); },
-    getComputedStyle: () => ({ getPropertyValue: name => invalidToken && name === '--gaze-tracking-rate' ? '' : '2' }),
+    getComputedStyle: () => ({ getPropertyValue: name => invalidToken && name === '--gaze-tracking-rate' ? '' : tokens[name] ?? '2' }),
     MutationObserver: Observer, ResizeObserver: Observer, IntersectionObserver: Intersection,
     matchMedia: query => { const preference = new Surface(); preference.matches = reducedMotion && query.includes('reduced-motion'); preferences.push(preference); return preference; },
     addEventListener: window.addEventListener.bind(window),
@@ -119,10 +122,80 @@ function fixture({ stillPicture = false, stillSrcset = false, invalidToken = fal
   const start = async () => { observers.find(observer => observer instanceof Intersection)?.callback([{ isIntersecting: true }]); await settle(); };
   const complete = async path => { const resolve = pending.get(path); assert.ok(resolve, `pending decode ${path}`); pending.delete(path); resolve(); await settle(); };
   return { wrapper, stage, still, observers, canvases, requests, bitmaps, poseSamples, pending, frames, timers, preferences, dispose, start, complete, settle,
+    paints, tokens,
+    tick(now) {
+      assert.equal(frames.size, 1);
+      const [[id, callback]] = frames;
+      frames.delete(id);
+      callback(now);
+    },
     releaseStill: () => releaseStill?.(),
-    point: () => wrapper.dispatchEvent(Object.assign(new Event('pointerdown'), { clientX: 200, clientY: 200 })),
+    point: (clientX = 200, clientY = 200) => wrapper.dispatchEvent(Object.assign(new Event('pointerdown'), { clientX, clientY })),
     peak: () => peak, resets: () => resets, leaves: () => leaves, pulses: () => pulses, document, window, gpuCalls, typingCalls };
 }
+
+test('unchanged registered glyphs reuse the canvas until a phase, ink, size or gaze change', async () => {
+  for (const gpuAvailable of [true, false]) {
+    const f = fixture({ gpuAvailable, sampled: true });
+    const draws = () => gpuAvailable ? f.gpuCalls.draws : f.paints.sample;
+    try {
+      await f.start();
+      while (f.pending.size) await f.complete(f.pending.keys().next().value);
+      const initial = draws();
+      assert.ok(initial > 0);
+      f.tick(0); f.tick(249);
+      assert.equal(draws(), initial);
+      f.tick(250);
+      assert.equal(draws(), initial + 1);
+      f.tokens['--color-ink'] = '#123';
+      f.tick(260);
+      assert.equal(draws(), initial + 2);
+      f.observers[2].callback();
+      assert.equal(draws(), initial + 3);
+      f.point();
+      f.tick(280); f.tick(300);
+      assert.equal(draws(), initial + 5, 'gaze still travels between glyph changes');
+      assert.equal(f.paints.reveal, 0, 'no overlay work before the art arrives');
+    } finally { f.dispose(); }
+  }
+});
+
+test('continuously blended glyphs still paint within one quarter cycle', async () => {
+  const f = fixture();
+  try {
+    await f.start(); await f.complete('/front.png');
+    const initial = f.paints.fallback;
+    f.tick(0); f.tick(16);
+    assert.equal(f.paints.fallback, initial + 2);
+  } finally { f.dispose(); }
+});
+
+test('a stationary reveal animates until scroll clears it once and leaves the portrait intact', async () => {
+  const f = fixture({ gpuAvailable: true });
+  try {
+    await f.start();
+    // The nose clamps to 20% of this 480px surface. Keep both axes at rest.
+    f.point(96, 300); await f.settle();
+    while (f.pending.size) await f.complete(f.pending.keys().next().value);
+    f.tick(0); f.tick(16);
+    assert.equal(f.paints.reveal, 2);
+    assert.equal(f.paints.mask, 2);
+    f.window.dispatchEvent(new Event('scroll'));
+    const previous = f.gpuCalls.draws;
+    f.tick(32);
+    assert.equal(f.gpuCalls.draws, previous + 1);
+    f.window.dispatchEvent(new Event('scroll'));
+    f.tick(48);
+    assert.equal(f.gpuCalls.draws, previous + 1);
+    f.tick(250);
+    assert.equal(f.gpuCalls.draws, previous + 2);
+    assert.equal(f.paints.reveal, 3, 'one last clear after the scroll');
+    assert.equal(f.paints.mask, 2);
+    f.window.dispatchEvent(Object.assign(new Event('pointermove'), { clientX: 96, clientY: 300 }));
+    f.tick(260);
+    assert.equal(f.paints.mask, 3);
+  } finally { f.dispose(); }
+});
 
 test('resizing clears scene-relative reveal coordinates before drawing the new frame', async () => {
   const f = fixture();
@@ -269,6 +342,32 @@ test('a completed touch survives its automatic pointerleave and expires after th
       assert.equal(f.timers.size, 0);
     } finally { f.dispose(); }
   }
+});
+
+test('focus from a portrait tap preserves the wave, keyboard and control focus end it', async () => {
+  const f = fixture();
+  try {
+    await f.start();
+    f.point(); await f.settle();
+    while (f.pending.size) await f.complete(f.pending.keys().next().value);
+    const tap = () => f.wrapper.dispatchEvent(Object.assign(new Event('pointerup'), {
+      pointerType: 'touch', clientX: 200, clientY: 200,
+    }));
+    const focus = target => {
+      const event = new Event('focusin');
+      Object.defineProperty(event, 'target', {value: target});
+      f.document.dispatchEvent(event);
+    };
+    const main = { matches: query => query === 'main:not(:focus-visible)', contains: child => child === f.wrapper };
+    tap();
+    focus(main);
+    assert.equal(f.timers.size, 1, 'the enclosing main receives pointer focus');
+    focus({ ...main, matches: () => false });
+    assert.equal(f.timers.size, 0, 'keyboard focus cancels the wave');
+    tap();
+    focus({ matches: () => false });
+    assert.equal(f.timers.size, 0, 'focus on a control cancels the wave');
+  } finally { f.dispose(); }
 });
 
 test('scroll, cancellation and disposal cancel pending and already-visible released touches', async () => {

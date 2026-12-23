@@ -50,23 +50,28 @@ export function mountAmbientPoses({ wrapper, model }) {
   const context = canvas.getContext('2d'), base = body.getContext('2d'), current = head.getContext('2d');
   const matte = mask.getContext('2d'), pixels = staging.getContext('2d', { willReadFrequently: true });
   if (!context || !base || !current || !matte || !pixels) return;
-  for (const surface of [canvas, body, head, mask, staging]) { surface.width = frames[0].width; surface.height = frames[0].height; }
-  const registrations = [0,1].map(eye=>opticalPoses(model.landmarks, model.pupils, canvas.width, canvas.height, eye));
-  const opticalMasks = [document.createElement('canvas'),document.createElement('canvas')];
-  for(const surface of opticalMasks){surface.width=canvas.width;surface.height=canvas.height;}
-  // Keep the authored silhouette and lens housings intact. Only the
-  // registered optical interiors participate in the directional dissolve.
-  const centres = model.landmarks.front.map(([x, y]) => [x * canvas.width, y * canvas.height]);
-  const separation = Math.hypot(centres[1][0] - centres[0][0], centres[1][1] - centres[0][1]);
-  for (const [eye, [x, y]] of centres.entries()) {
-    const aperture = matte.createRadialGradient(x, y, separation * model.aperture[0], x, y, separation * model.aperture[1]);
-    aperture.addColorStop(0, '#fff'); aperture.addColorStop(1, 'transparent');
-    matte.fillStyle = aperture; matte.fillRect(0, 0, canvas.width, canvas.height);
-    const optical=opticalMasks[eye].getContext('2d');
-    optical.fillStyle=aperture;optical.fillRect(0,0,canvas.width,canvas.height);
+  const opticalMasks = [document.createElement('canvas'), document.createElement('canvas')];
+  let registrations;
+  // Coarse pointers use the native still. Size and paint the masks only
+  // when the surface first becomes eligible for gaze tracking.
+  function prepareSurfaces() {
+    for (const surface of [canvas, body, head, mask, staging, ...opticalMasks]) { surface.width = frames[0].width; surface.height = frames[0].height; }
+    // Keep the authored silhouette and lens housings intact. Only the
+    // registered optical interiors participate in the directional dissolve.
+    const centres = model.landmarks.front.map(([x, y]) => [x * canvas.width, y * canvas.height]);
+    const separation = Math.hypot(centres[1][0] - centres[0][0], centres[1][1] - centres[0][1]);
+    for (const [eye, [x, y]] of centres.entries()) {
+      const aperture = matte.createRadialGradient(x, y, separation * model.aperture[0], x, y, separation * model.aperture[1]);
+      aperture.addColorStop(0, '#fff'); aperture.addColorStop(1, 'transparent');
+      matte.fillStyle = aperture; matte.fillRect(0, 0, canvas.width, canvas.height);
+      const optical = opticalMasks[eye].getContext('2d');
+      optical.fillStyle = aperture; optical.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    return [0, 1].map(eye => opticalPoses(model.landmarks, model.pupils, canvas.width, canvas.height, eye));
   }
   canvas.className = 'ambient-video ambient-hero__poses';
-  const description = wrapper.querySelector('.ambient-still img')?.alt;
+  const still = wrapper.querySelector('.ambient-still img');
+  const description = still?.alt;
   if (description) { canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', description); }
   else canvas.setAttribute('aria-hidden', 'true');
   element.append(canvas);
@@ -104,24 +109,60 @@ export function mountAmbientPoses({ wrapper, model }) {
     sources = {}; ready = false; pointer = null; x = y = 0;
     wrapper.removeAttribute('data-ambient-ready');
   }
+  function storePose(bitmap, index) {
+    // Normalize once on decode. No image reads, allocations or texture
+    // uploads occur during pointer movement; all five poses are prepared.
+    pixels.clearRect(0, 0, staging.width, staging.height); pixels.drawImage(bitmap, 0, 0, staging.width, staging.height);
+    sources[names[index]] = pixels.getImageData(0, 0, staging.width, staging.height);
+    if (index === 0) {
+      base.clearRect(0, 0, canvas.width, canvas.height); base.drawImage(staging, 0, 0);
+      base.globalCompositeOperation = 'destination-out'; base.drawImage(mask, 0, 0); base.globalCompositeOperation = 'source-over';
+    }
+  }
+  async function startPoses(queue) {
+    const front = frames[0];
+    const selected = () => wrapper.querySelector('.ambient-still img') === still && still.currentSrc === front.src;
+    let first = 0;
+    // The responsive still may be a different size. Use the bitmap's
+    // dimensions because naturalWidth accounts for the selected density.
+    if (typeof still?.decode === 'function' &&
+        new URL(front.src).origin === wrapper.ownerDocument.location?.origin &&
+        (still.currentSrc === front.src || (!still.currentSrc && still.loading === 'eager' && still.src === front.src))) {
+      let bitmap;
+      try {
+        await still.decode();
+        if (source !== queue) return;
+        if (selected()) bitmap = await createImageBitmap(still);
+        if (source === queue && selected() &&
+            bitmap?.width === front.width && bitmap.height === front.height) {
+          storePose(bitmap, 0);
+          first = 1;
+        }
+      } catch {
+        // A failed pixel read can leave the staging canvas tainted. The
+        // frame source will retry the original URL through its normal path.
+        if (bitmap && source === queue) staging.width = front.width;
+      } finally {
+        bitmap?.close();
+      }
+    }
+    // Hiding and re-entering the scene can replace the queue mid-decode.
+    if (source !== queue) return;
+    queue.setFrame(first);
+    queue.setActive(true);
+  }
   function state() {
     const motion = !preference.reduced();
     const eligible = !disposed && !failed && !printing && !away && visible && !document.hidden && fine.matches && motion;
     if (eligible === active) return;
     if (!eligible) { stop(); return; }
+    registrations ??= prepareSurfaces();
     renderer = createPortraitGPU(registrations[0]);
     if (!renderer) { failed = true; return; }
     active = true;
     source = createFrameSource({ frames, budgetBytes: frames.reduce((sum, frame) => sum + frame.width * frame.height * 4, 0), concurrency: 1, mode: 'coalesced',
       onFrame({ bitmap, index }) {
-        // Normalize once on decode. No image reads, allocations or texture
-        // uploads occur during pointer movement; all five poses are prepared.
-        pixels.clearRect(0, 0, staging.width, staging.height); pixels.drawImage(bitmap, 0, 0, staging.width, staging.height);
-        sources[names[index]] = pixels.getImageData(0, 0, staging.width, staging.height);
-        if (index === 0) {
-          base.clearRect(0, 0, canvas.width, canvas.height); base.drawImage(staging, 0, 0);
-          base.globalCompositeOperation = 'destination-out'; base.drawImage(mask, 0, 0); base.globalCompositeOperation = 'source-over';
-        }
+        storePose(bitmap, index);
         if (index < frames.length - 1) source.setFrame(index + 1);
         else if (renderer.prepare(sources)) {
           source.dispose(); source = null;
@@ -130,7 +171,7 @@ export function mountAmbientPoses({ wrapper, model }) {
         else { failed = true; stop(); }
       }, onError() { failed = true; stop(); },
     });
-    source.setFrame(0); source.setActive(true);
+    void startPoses(source);
   }
   wrapper.addEventListener('pointermove', event => {
     if (!active || event.pointerType !== 'mouse') return;

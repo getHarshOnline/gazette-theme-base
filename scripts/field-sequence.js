@@ -74,34 +74,57 @@ export function mountFieldSequence({ element, field, pixelRatio, createRenderer,
     const value=b.bottom<=0?'after':b.top>0?'before':b.bottom<height?'leaving':'pinned';
     if(wrapper.dataset.fieldPosition!==value)wrapper.dataset.fieldPosition=value;
   }
+  // The renderer keeps moving after the words settle. Only the active passage
+  // and its predecessor need new visibility or focus state on a change.
+  let shown = null;
+  const finalAction = sections.at(-1).querySelector('.relation-action');
+  function showCopy(index, visibility) {
+    const section = sections[index], style = copies[index].style;
+    const hidden = visibility === 0;
+    if (section.inert !== hidden) section.inert = hidden;
+    if (section.getAttribute('aria-hidden') !== String(hidden)) section.setAttribute('aria-hidden', String(hidden));
+    style.opacity = String(visibility);
+    style.visibility = hidden ? 'hidden' : 'visible';
+    style.transform = `translateY(${(1-visibility)*values['panel-lift']}px)`;
+  }
   function reveal(state, immediate=false) {
-    if(current!==state.index){current=state.index;entered=time;}
-    const age=immediate?Infinity:(time-entered)*1000;
-    sections.forEach((section,i)=>{
-      const selected=i===state.index;
-      const visibility=selected?state.visibility:0;
-      section.inert=!selected||visibility===0;section.setAttribute('aria-hidden',String(section.inert));
-      copies[i].style.opacity=String(visibility);
-      copies[i].style.visibility=visibility>0?'visible':'hidden';
-      copies[i].style.transform=`translateY(${(1-visibility)*values['panel-lift']}px)`;
-      titles[i].forEach((line,k)=>{
+    const {index, visibility, local} = state;
+    if (current !== index) { current=index; entered=time; }
+    if (!shown) {
+      sections.forEach((_, i) => { if (i !== index) showCopy(i, 0); });
+    } else if (shown.index !== index) showCopy(shown.index, 0);
+    const changed = shown?.index !== index;
+    if (changed || shown.visibility !== visibility) showCopy(index, visibility);
+    if (changed || !shown.settled) {
+      const age = immediate ? Infinity : (time-entered)*1000;
+      let settled = true;
+      titles[index].forEach((line,k)=>{
         const t=clamp((age-k*values['line-stagger'])/values['line-duration']);
         const ease=t===1?1:1-Math.pow(2,-10*t);
         line.style.transform=`translateY(${(1-ease)*values['line-offset']}%)`;
+        if (t < 1) settled = false;
       });
-      notes[i].forEach((note,k)=>{
+      notes[index].forEach((note,k)=>{
+        if (note === finalAction) return;
         const t=clamp((age-values['note-delay']-k*values['note-stagger'])/values['note-duration']);
         const ease=1-Math.pow(1-t,4);
         note.style.opacity=String(ease);note.style.transform=`translateY(${(1-ease)*values['note-lift']}px)`;
-        note.inert=saved.get(note).inert||ease===0;
+        const inert = saved.get(note).inert || ease === 0;
+        if (note.inert !== inert) note.inert = inert;
+        if (t < 1) settled = false;
       });
-    });
-    if(state.index===sections.length-1){
-      closing.forEach((line,i)=>{const v=fieldClosing(state.local,i,closing.length,field.closeSpan);
+      shown = {index, settled};
+    }
+    shown.visibility = visibility;
+    if (index === sections.length-1 && shown.local !== local) {
+      shown.local = local;
+      closing.forEach((line,i)=>{const v=fieldClosing(local,i,closing.length,field.closeSpan);
         line.style.opacity=String(v);line.style.transform=`translateY(${(1-v)*values['close-lift']}px)`;});
-      const action=sections.at(-1).querySelector('.relation-action');
-      if(action){const v=smoothField((closing.length-1)/closing.length,(closing.length-.5)/closing.length,state.local);
-        action.style.opacity=String(v);action.style.transform='none';action.inert=v<1;}
+      if (finalAction) {
+        const v=smoothField((closing.length-1)/closing.length,(closing.length-.5)/closing.length,local);
+        finalAction.style.opacity=String(v);finalAction.style.transform='none';
+        if (finalAction.inert !== (v < 1)) finalAction.inert = v < 1;
+      }
     }
   }
   function frame(now, immediate=false) {
@@ -162,8 +185,11 @@ export function mountFieldSequence({ element, field, pixelRatio, createRenderer,
     const index=sectionIndex(target);if(index<0||disposed)return;
     printReturn=null;pendingTarget=target;
     if(drawn){
-      const local=index===sections.length-1?(closing.length-.5)/closing.length:0.05;
-      window.scrollTo({top:scrollY+wrapper.getBoundingClientRect().top+(index+local)*distance,behavior:'instant'});
+      const lastPassage = index === sections.length - 1;
+      const local = lastPassage ? (closing.length - .5) / closing.length : .05;
+      const top = scrollY + wrapper.getBoundingClientRect().top + (index + local) * distance;
+      // Rounding down at the closing threshold leaves the visible action inert.
+      window.scrollTo({top: lastPassage ? Math.ceil(top) : top, behavior:'instant'});
       current=index;entered=-Infinity;last=0;frame(performance.now(),true);pendingTarget=null;
     }else target.scrollIntoView({block:'start',behavior:'instant'});
     if(focus){const previous=target.getAttribute('tabindex');target.tabIndex=-1;target.focus({preventScroll:true});restore(target,'tabindex',previous);}
@@ -175,7 +201,7 @@ export function mountFieldSequence({ element, field, pixelRatio, createRenderer,
     if(!active)stop();
     if(!allowed&&drawn){
       const occupied=visible(),target=sections[Math.max(0,current)];
-      drawn=false;wrapper.dataset.islandState='still';reset();
+      drawn=false;shown=null;wrapper.dataset.islandState='still';reset();
       if(occupied&&!printing){pendingTarget=null;target.scrollIntoView({block:'start',behavior:'instant'});}
     }
     if(active&&!drawn){

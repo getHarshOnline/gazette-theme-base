@@ -30,8 +30,9 @@ function fixture({ failDraw = false, treatment, width = 400, height = 300 } = {}
     createElement(tag) {
       const node=new Element();
       if(tag==='video') {
-        Object.assign(node,{videoWidth:1280,videoHeight:720,loads:0,plays:0,pauses:0,src:'',
-          load(){this.loads++;},play(){this.plays++;return Promise.resolve();},pause(){this.pauses++;}});
+        Object.assign(node,{videoWidth:1280,videoHeight:720,loads:0,plays:0,pauses:0,paused:true,src:'',
+          load(){this.loads++;},play(){this.plays++;this.paused=false;return Promise.resolve();},
+          pause(){this.pauses++;this.paused=true;}});
         videos.push(node);
       } else if(tag==='canvas') {
         const context={draws:[],clears:0,globalCompositeOperation:'source-over',clearRect(){this.clears++;},
@@ -53,7 +54,7 @@ function fixture({ failDraw = false, treatment, width = 400, height = 300 } = {}
     const e=new Event(type);Object.assign(e,{clientX:200,clientY:150,pointerType});
     wrapper.closest=()=>interactive?{}:null;wrapper.dispatchEvent(e);
   };
-  return {controller, videos,canvases,animations,title,original,frames,event,values,
+  return {controller, videos,canvases,animations,title,original,frames,timers,event,values,
     update:(state={})=>controller.update({motion:true,active:true,animate:true,unload:false,...state}),
     tick(){const callbacks=[...frames.values()];frames.clear();callbacks.forEach(callback=>callback(1000));},
     expire(){const callbacks=[...timers.values()];timers.clear();callbacks.forEach(timer=>timer.callback());},
@@ -165,5 +166,65 @@ test('fractional video reveal bounds round upward without changing the media pla
     assert.deepEqual([output.width,output.height], [401,301]);
     const expected = videoRevealFrame(video.videoWidth,video.videoHeight,{width:400.2,height:300.1});
     assert.deepEqual(output.context.draws[0].slice(1), [expected.x,expected.y,expected.width,expected.height]);
+  } finally { f.restore(); }
+});
+
+test('scrolling before a reveal or after its last paint does no further media work', () => {
+  const f = fixture();
+  try {
+    const video = f.videos[0], output = f.canvases.at(-1).context;
+    const scroll = () => window.dispatchEvent(new Event('scroll'));
+    f.update();
+    scroll(); scroll();
+    assert.equal(video.loads, 0);
+    assert.equal(video.pauses, 0);
+    assert.equal(output.clears, 0);
+    f.event('pointerdown', 'touch');
+    f.event('pointerup', 'touch');
+    video.dispatchEvent(new Event('playing'));
+    f.tick();
+    assert.ok(output.draws.length > 0);
+    assert.equal(f.timers.size, 1);
+    const painted = output.clears;
+    scroll(); scroll();
+    window.dispatchEvent(new Event('resize'));
+    f.update({ active: false });
+    assert.equal(output.clears, painted + 1);
+    assert.equal(video.pauses, 1);
+    assert.equal(f.frames.size, 0);
+    assert.equal(f.timers.size, 0);
+    assert.ok(video.src);
+    f.update({ active: false, motion: false, unload: true });
+    assert.equal(video.src, '');
+    assert.equal(video.pauses, 1);
+  } finally { f.restore(); }
+});
+
+test('a scroll cancels pending play and a late playing event cannot revive the reveal', async () => {
+  const f = fixture();
+  try {
+    const video = f.videos[0];
+    let rejectPlay;
+    const play = video.play;
+    video.play = () => new Promise((_, reject) => { rejectPlay = reject; });
+    f.update();
+    f.event('pointermove');
+    window.dispatchEvent(new Event('scroll'));
+    assert.equal(video.pauses, 1);
+    rejectPlay(Error('Cancelled'));
+    await Promise.resolve();
+    video.paused = false;
+    video.dispatchEvent(new Event('playing'));
+    assert.equal(video.paused, true);
+    assert.equal(video.pauses, 2);
+    assert.equal(f.frames.size, 0);
+    video.play = play;
+    f.event('pointermove');
+    video.dispatchEvent(new Event('playing'));
+    assert.equal(f.frames.size, 1);
+    window.dispatchEvent(new Event('scroll'));
+    f.tick();
+    assert.equal(f.frames.size, 0);
+    assert.equal(f.canvases.at(-1).context.draws.length, 0);
   } finally { f.restore(); }
 });

@@ -299,18 +299,93 @@ test('drag uses source step distance, accepts a multi-card throw and restores se
   down(f); move(f, 100, 100, 0); up(f); assert.equal(f.active(), 2, 'lost mouse press must not select');
 }));
 
+test('unclaimed gestures resume playback without laying the deck out again', () => mounted({ autoplay: true }, f => {
+  let measurements = 0;
+  const bounds = f.root.getBoundingClientRect.bind(f.root);
+  f.root.getBoundingClientRect = () => { measurements++; return bounds(); };
+  for (const end of ['vertical', 'pointercancel', 'pointerleave', 'pointerup', 'lost-button']) {
+    down(f); assert.equal(f.timers.size, 0);
+    if (end === 'vertical') move(f, 495, 122);
+    else if (end === 'lost-button') move(f, 495, 100, 0);
+    else up(f, end);
+    assert.equal(f.timers.size, 1, end);
+    assert.equal(f.active(), 0, end);
+    assert.equal(measurements, 0, end);
+  }
+  down(f); move(f, 180); up(f, 'pointercancel');
+  assert.ok(measurements > 0, 'a held drag still restores the selected pose');
+  assert.equal(f.active(), 0); assert.equal(f.timers.size, 1);
+}));
+
+test('a continuous drag measures the step once and leaves the settled links in place', () => mounted({}, f => {
+  let reads = 0;
+  for (const card of [...f.visual(), f.stage]) {
+    const width = card.offsetWidth;
+    Object.defineProperty(card, 'offsetWidth', { get() { reads++; return width; } });
+  }
+  const original = f.cards[0].style.transform;
+  down(f); move(f, 450); move(f, 300); move(f, -510);
+  assert.equal(reads, 1);
+  assert.notEqual(f.cards[0].style.transform, original);
+  assert.equal(f.cards[0].inert, false);
+  assert.equal(f.visual().filter(card => !card.inert).length, 1);
+  up(f, 'pointercancel');
+  assert.equal(f.cards[0].style.transform, original);
+  assert.equal(f.stage.hasPointerCapture(1), false);
+}));
+
+for (const mode of ['allow', 'reduce']) test(`link drift keeps native activation and a reversed swipe stays a swipe (${mode})`, () => mounted({ destinationCards: true, mode }, f => {
+  const link = f.cards[0].querySelector('a');
+  const start = () => f.fire(f.stage, 'pointerdown', { target: link, button: 0, pointerId: 1, pointerType: 'mouse', clientX: 500, clientY: 100 });
+  const release = clientX => f.fire(f.stage, 'pointerup', { pointerId: 1, pointerType: 'mouse', clientX, clientY: 100 });
+  const click = () => f.fire(f.stage, 'click', { target: link, detail: 1 }).defaultPrevented;
+  start();
+  assert.equal(move(f, 484).defaultPrevented, false);
+  assert.equal(f.stage.hasPointerCapture(1), false);
+  release(484); assert.equal(click(), false);
+  assert.equal(f.active(), 0);
+  start();
+  assert.equal(move(f, 440).defaultPrevented, true);
+  assert.equal(f.stage.hasPointerCapture(1), true);
+  move(f, 494); release(494);
+  assert.equal(f.active(), 0); assert.equal(click(), true);
+  start(); release(500); assert.equal(click(), false);
+}));
+
 test('touch capture transfer from a card child does not cancel the drag', () => mounted({}, f => {
   const child = f.cards[0].querySelector('a');
   const touch = { pointerId: 9, pointerType: 'touch', clientY: 100 };
   f.fire(f.stage, 'pointerdown', { ...touch, target: child, button: 0, clientX: 500 });
   f.fire(f.stage, 'pointermove', { ...touch, target: child, clientX: 460 });
   assert.equal(f.root.dataset.dragging, 'true');
+  assert.equal(f.stage.hasPointerCapture(9), false);
+  f.fire(f.stage, 'pointermove', { ...touch, target: child, clientX: 440 });
+  assert.equal(f.stage.hasPointerCapture(9), true);
   f.fire(f.stage, 'lostpointercapture', { ...touch, target: child });
   assert.equal(f.root.dataset.dragging, 'true', 'the stage now owns the pointer');
   f.fire(f.stage, 'pointermove', { ...touch, clientX: 180 });
   f.fire(f.stage, 'pointerup', touch);
   assert.equal(f.active(), 1);
   assert.notEqual(f.root.dataset.dragging, 'true');
+}));
+
+test('an interrupted swipe cannot activate the link underneath it', () => mounted({ destinationCards: true }, f => {
+  const link = f.cards[0].querySelector('a');
+  const press = () => f.fire(f.stage, 'pointerdown', {
+    target: link, button: 0, pointerId: 1, pointerType: 'mouse', buttons: 1, clientX: 500, clientY: 100,
+  });
+  const click = extra => f.fire(f.stage, 'click', { target: link, detail: 1, ...extra }).defaultPrevented;
+  for (const interrupt of [() => f.resize(620), () => up(f, 'lostpointercapture')]) {
+    press(); move(f, 300); move(f, 500); interrupt(); up(f);
+    assert.equal(f.active(), 0);
+    assert.equal(click({detail: 0}), false, 'the keyboard remains independent');
+    assert.equal(click({metaKey: true}), false);
+    assert.equal(click(), true, 'the interrupted press owned a swipe');
+    assert.equal(click(), false, 'only its own click is suppressed');
+    press(); move(f, 300); interrupt();
+    press(); up(f);
+    assert.equal(click(), false, 'a fresh tap can always follow a cancelled gesture');
+  }
 }));
 
 test('resize and preference changes discard a partial drag while preserving the settled canonical account', () => mounted({}, f => {

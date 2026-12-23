@@ -204,3 +204,73 @@ test('fit checks use resting composition instead of rejecting inactive exit tran
     const dispose=e.mount();assert.equal(e.wrapper.dataset.islandState,'drawn');window.dispatchEvent(new Event('resize'));assert.equal(e.wrapper.dataset.islandState,'drawn','an inactive panel shifted down during its exit must not trigger the static fallback');dispose();
   }finally{e.restore();}
 });
+
+test('moving the field leaves settled copy and hidden passages alone', () => {
+  const e = environment();
+  try {
+    const dispose = e.mount();
+    e.tick(16);
+    e.tick(2100);
+    let writes = 0;
+    const watched = [...e.sections, ...e.copies, ...e.notes, ...e.closing, e.action,
+      ...e.headings.flatMap(h => h.children.map(mask => mask.children[0]).filter(Boolean))];
+    for (const node of watched) {
+      const set = node.setAttribute.bind(node);
+      node.setAttribute = (key, value) => { writes++; set(key, value); };
+      let inert = node.inert;
+      Object.defineProperty(node, 'inert', {
+        get: () => inert, set: value => { writes++; inert = value; },
+      });
+      node.style = new Proxy(node.style, {
+        set(target, key, value) { writes++; target[key] = value; return true; },
+      });
+    }
+    const move = value => {
+      scrollY = value * innerHeight * e.field.sceneSpan;
+      window.dispatchEvent(new Event('scroll'));
+      e.tick();
+    };
+    const draws = e.draws.length;
+    move(.2);
+    move(.6);
+    assert.equal(e.draws.length, draws + 2);
+    assert.equal(writes, 0);
+    move(.85);
+    assert.ok(Number(e.copies[0].style.opacity) < 1);
+    move(4.25);
+    assert.equal(e.sections[0].getAttribute('aria-hidden'), 'true');
+    assert.equal(e.sections[4].getAttribute('aria-hidden'), 'false');
+    assert.equal(e.copies[0].style.visibility, 'hidden');
+    move(6.95);
+    assert.equal(e.action.inert, false);
+    writes = 0;
+    e.tick();
+    assert.equal(writes, 0);
+    move(6.1);
+    assert.equal(e.action.inert, true);
+    move(.2);
+    assert.equal(e.copies[0].style.opacity, '1');
+    assert.equal(e.sections[0].inert, false);
+    assert.equal(e.notes[0].inert, true);
+    document.documentElement.dataset.motion = 'reduce';
+    document.dispatchEvent(new Event('motion-preference'));
+    assert.ok(e.sections.every(s => !s.inert && !s.hasAttribute('aria-hidden')));
+    document.documentElement.dataset.motion = 'allow';
+    document.dispatchEvent(new Event('motion-preference'));
+    assert.equal(e.sections.filter(s => !s.inert).length, 1);
+    dispose();
+  } finally { e.restore(); }
+});
+
+test('the closing fragment keeps the action available at a rounded scroll position', () => {
+  const e = environment({hash: '#part-6'});
+  try {
+    innerHeight = 602;
+    window.scrollTo = ({top}) => { scrollY = Math.round(top); };
+    const dispose = e.mount();
+    e.tick();
+    assert.equal(e.action.inert, false);
+    assert.equal(e.action.style.opacity, '1');
+    dispose();
+  } finally { e.restore(); }
+});

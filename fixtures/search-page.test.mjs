@@ -156,6 +156,52 @@ test('delayed Search keeps the catalogue and ignores an older worker result', as
  }
 });
 
+test('live input and submit share only an identical pending worker lookup', async () => {
+ const f = page(), requests = [];
+ const index = createIndex([record(0), record(1)], bounds);
+ const preparation = {
+  ready: Promise.resolve(),
+  browse(query, options) {
+   const reply = Promise.withResolvers();
+   requests.push(() => reply.resolve(index.browse(query, options)));
+   return reply.promise;
+  },
+ };
+ const oldWindow = globalThis.window, oldDocument = globalThis.document;
+ globalThis.window = f.window;
+ globalThis.document = { createElement: tag => new Element(tag), getElementById: () => null };
+ try {
+  f.window.scrollY = 500;
+  mountSearchPage(f.root, { url: 'https://example.test/search.json', profile: 'lexical' }, { preparation });
+  await new Promise(resolve => setImmediate(resolve));
+  f.input.value = 'Question';
+  f.input.fire('input');
+  f.flushFrames();
+  f.form.fire('submit');
+  assert.equal(requests.length, 1);
+  f.fields.sort.value = 'oldest';
+  f.form.fire('submit');
+  assert.equal(requests.length, 2, 'a sort change needs its own lookup');
+  requests[0]();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(f.fallback.hidden, false);
+  assert.equal(f.writes.length, 0, 'neither stale caller committed history');
+  f.form.fire('submit');
+  assert.equal(requests.length, 2, 'the older reply did not evict the pending sort');
+  requests[1]();
+  await until(() => f.fallback.hidden);
+  assert.equal(f.writes.length, 1);
+  assert.equal(new URL(f.window.location.href).searchParams.get('sort'), 'oldest');
+  f.form.fire('submit');
+  assert.equal(requests.length, 3, 'a settled result is never reused');
+  requests[2]();
+  await new Promise(resolve => setImmediate(resolve));
+ } finally {
+  globalThis.window = oldWindow;
+  globalThis.document = oldDocument;
+ }
+});
+
 test('full page replaces the native catalogue only after complete load; paging and Back keep one index',async()=>{
  const s=await server(Array.from({length:35},(_,i)=>record(i))),f=page();const oldWindow=globalThis.window,oldDocument=globalThis.document;
  globalThis.window=f.window;globalThis.document={createElement:tag=>new Element(tag),createElementNS:(_ns,tag)=>new Element(tag),getElementById:()=>null};

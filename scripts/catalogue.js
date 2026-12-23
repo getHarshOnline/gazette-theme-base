@@ -42,6 +42,45 @@ export function arcLowerEdge(pose, width, height, origin) {
   return origin-pose.radius*Math.cos(theta)+(width*Math.sin(theta)+height*Math.cos(theta))*pose.scale/2;
 }
 
+// Only the authored cards determine height. Keep trial widths off their decorative
+// copies and the reading area, then apply the chosen width to the whole catalogue.
+export function fitCatalogueWidth(root, cards, limit, minimum, budget, measure) {
+  const key = '--catalogue-card-width';
+  if (limit <= minimum) {
+    root.style.setProperty(key, `${limit}px`);
+    return limit;
+  }
+  const local = cards.length > 0 && cards.every(card => !card.style.getPropertyValue(key));
+  const targets = local ? cards : [root];
+  const fit = width => {
+    for (const node of targets) node.style.setProperty(key, `${width}px`);
+    return measure(width).total;
+  };
+  let low = limit, high = limit;
+  try {
+    let best = fit(limit);
+    // Text wrapping makes the envelope non-monotone at narrow sizes. Find
+    // a feasible interval first, then choose its largest fitting card.
+    if (best > budget) {
+      for (let step = 1; step <= 12; step++) {
+        const candidate = limit - (limit - minimum) * step / 12, total = fit(candidate);
+        if (total < best) { best = total; low = candidate; }
+        if (total <= budget) break;
+        high = candidate;
+      }
+      if (best <= budget) for (let iteration = 0; iteration < 12; iteration++) {
+        const candidate = (low + high) / 2;
+        if (fit(candidate) > budget) high = candidate;
+        else low = candidate;
+      }
+    }
+  } finally {
+    if (local) for (const card of cards) card.style.removeProperty(key);
+  }
+  root.style.setProperty(key, `${low}px`);
+  return low;
+}
+
 export function mount({ element }) {
   const root = element.matches?.('.catalogue') ? element : element.closest('[data-gazette-component]')?.querySelector('.catalogue');
   const stage = root?.querySelector('.catalogue__stage');
@@ -178,7 +217,6 @@ export function mount({ element }) {
     const budget=room;
     const radius=width*p.radius,lift=width*p.lift;
     const fit=candidate=>{
-      root.style.setProperty('--catalogue-card-width',`${candidate}px`);
       const height=Math.max(...cards.map(card=>card.offsetHeight));
       if(!looping){
         const origin=height*groupScale/2+pad+radius;
@@ -207,21 +245,7 @@ export function mount({ element }) {
       const readingEnd=Math.max(restBottom+controlInset,contentBottom+pad+readingHeight);
       return {height:heightNeeded,cardHeight:height,origin,angle,total:Math.max(heightNeeded,readingEnd),overlap:Math.max(0,heightNeeded+readingHeight-readingEnd)};
     };
-    let low=limit, high=limit, best=fit(limit);
-    // Text wrapping makes the envelope non-monotone at very narrow sizes.
-    // Find a feasible interval first, then choose its largest fitting card.
-    if(best.total>budget){
-      for(let step=1;step<=12;step++){
-        const candidate=limit-(limit-Math.min(minimum,limit))*step/12, measured=fit(candidate);
-        if(measured.total<best.total){best=measured;low=candidate;}
-        if(measured.total<=budget){low=candidate;break;}
-        high=candidate;
-      }
-      if(best.total<=budget)for(let iteration=0;iteration<12;iteration++){
-        const candidate=(low+high)/2;
-        if(fit(candidate).total>budget)high=candidate;else low=candidate;
-      }
-    }
+    const low=fitCatalogueWidth(root,looping && !printing ? cards : [],limit,minimum,budget,fit);
     const fitted=fit(low);focusAngle=fitted.angle;
     const captionHeights=panels.map(({panel})=>panel.offsetHeight);
     const step=low*groupScale+read('--space-4');

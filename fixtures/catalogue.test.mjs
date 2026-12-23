@@ -1,8 +1,36 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { arcPlacement, arcFocusAngle, uprightPlacement, arcLowerEdge } from '../scripts/catalogue.js';
+import { arcPlacement, arcFocusAngle, uprightPlacement, arcLowerEdge, fitCatalogueWidth } from '../scripts/catalogue.js';
 
 const geometry={spacing:26,edgeAngle:60,radius:620,lift:20,activeScale:1.34,neighbourScale:.76,opacity:.92,reach:4};
+test('trial widths stay on the measured cards until their common width is known', () => {
+  const node = () => ({ style: {
+    writes: [], value: '',
+    getPropertyValue() { return this.value; },
+    setProperty(name, value) { assert.equal(name, '--catalogue-card-width'); this.writes.push(value); this.value = value; },
+    removeProperty() { this.value = ''; },
+  } });
+  const root = node(), cards = Array.from({ length: 4 }, node);
+  const fit = width => {
+    assert.equal(root.style.writes.length, 0);
+    assert.ok(cards.every(card => card.style.value === `${width}px`));
+    return { total: width };
+  };
+  assert.equal(fitCatalogueWidth(root, cards, 440, 200, 350, fit), 350);
+  assert.deepEqual(root.style.writes, ['350px']);
+  assert.ok(cards.every(card => !card.style.value));
+  assert.throws(() => fitCatalogueWidth(root, cards, 440, 200, 350, () => { throw new Error('measurement'); }), /measurement/);
+  assert.ok(cards.every(card => !card.style.value), 'failed sizing releases every trial width');
+  cards[0].style.value = '210px';
+  const narrow = fitCatalogueWidth(root, cards, 440, 200, 180, width => {
+    assert.equal(root.style.value, `${width}px`);
+    return { total: Math.abs(width - 320) + 200 };
+  });
+  assert.equal(narrow, 320, 'keep the best measured width even when none fits');
+  assert.equal(cards[0].style.value, '210px', 'preserve an explicit card override');
+  assert.equal(fitCatalogueWidth(root, [], 260, 260, 180, () => assert.fail('single width')), 260);
+  assert.equal(root.style.value, '260px');
+});
 test('arc places the current item upright and neighbours tangent to opposite sides',()=>{
   const centre=arcPlacement(0,geometry),left=arcPlacement(-1,geometry),right=arcPlacement(1,geometry);
   assert.equal(centre.angle,0);assert.equal(centre.radius,640);assert.equal(centre.scale,1.34);

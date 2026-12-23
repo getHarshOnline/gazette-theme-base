@@ -119,6 +119,7 @@ export function mountContinuousPortrait(wrapper, model, resources = []) {
     clearTimeout(releaseTimer); releaseTimer = null; touchReleased = false;
   }
   function pulse(x, y) {
+    session.reveal.active = true;
     reveal?.pulse(x, y, performance.now());
     if (touchReleased) releaseTimer = setTimeout(leave, timeToken(style, '--motion-portrait-reveal-life'));
   }
@@ -157,10 +158,17 @@ export function mountContinuousPortrait(wrapper, model, resources = []) {
     context.globalAlpha = 1;
     const second = nearest(Math.min(lower + 1, model.curve.length - 1));
     if (glyphs) {
-      context.clearRect(0, 0, size.width, size.height);
       const paint = material();
       const x = engine.value * 2 - 1, y = engine.softY * 2 - 1;
-      const rendered = gpu?.draw(context, session.poses, rect, paint, x, y, phase);
+      const overlay = session.reveal;
+      const revealing = revealContext && overlay.world && overlay.character && overlay.active;
+      // Both registered renderers choose glyphs in quarter cycles. Keep ticking
+      // gaze, but reuse identical pixels until the pose, placement or ink changes.
+      const paintKey = !revealing && session.poses.front
+        ? JSON.stringify([x, y, rect, paint, Math.floor(phase * 4)]) : null;
+      if (!force && paintKey && paintKey === session.paintKey) return;
+      context.clearRect(0, 0, size.width, size.height);
+      let rendered = gpu?.draw(context, session.poses, rect, paint, x, y, phase);
       if (!rendered) {
         if (model.poses && session.poses.front) {
           const width = Math.max(1, Math.ceil(w / paint.cell));
@@ -172,25 +180,26 @@ export function mountContinuousPortrait(wrapper, model, resources = []) {
             poseKey = key;
           }
         }
-        if (!posedSample || !glyphs.drawSample(context, posedSample, rect, paint, phase)) {
-          glyphs.draw(context, first, rect, paint, engine.value, phase);
-        }
+        rendered = posedSample && glyphs.drawSample(context, posedSample, rect, paint, phase);
+        if (!rendered) glyphs.draw(context, first, rect, paint, engine.value, phase);
       }
-      if (revealContext) {
+      // The unregistered fallback blends continuously. A live aperture also
+      // changes every frame and needs one final paint when the pointer leaves.
+      session.paintKey = rendered ? paintKey : null;
+      if (revealing || overlay.painted) {
+        overlay.painted = revealing;
         const scene = sceneElement.getBoundingClientRect(), image = stage.getBoundingClientRect();
         const registered = { ...rect, x: rect.x + image.left - scene.left, y: rect.y + image.top - scene.top };
         const bounds = { width: scene.width, height: scene.height }, now = performance.now();
-        reveal.draw(revealContext, session.reveal, registered, bounds, now);
+        reveal.draw(revealContext, overlay, registered, bounds, now);
         if (copy) {
           const text = copy.getBoundingClientRect();
-          const overlap = session.reveal.world && session.reveal.character ? reveal.obscures({
+          const overlap = reveal.obscures({
             x: text.left - scene.left, y: text.top - scene.top, width: text.width, height: text.height,
-          }, now) : 0;
+          }, now);
           copy.style.setProperty('--portrait-copy-opacity', String(1 - overlap));
         }
-        if (session.reveal.world && session.reveal.character) {
-          reveal.applyPortraitMask(context, rect, bounds, now, registered);
-        }
+        if (revealing) reveal.applyPortraitMask(context, rect, bounds, now, registered);
       }
     } else {
       context.fillStyle = model.edgeColor;
@@ -216,7 +225,10 @@ export function mountContinuousPortrait(wrapper, model, resources = []) {
     // Pointer coordinates belong to the previous scene dimensions.
     clearRelease();
     reveal?.reset();
-    if (session) session.pendingPulse = null;
+    if (session) {
+      session.pendingPulse = null;
+      session.reveal.active = session.reveal.painted = false;
+    }
     copy?.style.removeProperty('--portrait-copy-opacity');
     size = { width: bounds.width, height: bounds.height };
     const copyBottom = copy ? Math.max(0, copy.getBoundingClientRect().bottom - bounds.top) : 0;
@@ -361,7 +373,10 @@ export function mountContinuousPortrait(wrapper, model, resources = []) {
         if (session?.reveal.world && session?.reveal.character) pulse(x, y);
         else if (session) session.pendingPulse = { x, y };
       } else {
-        if (session) session.pendingPulse = null;
+        if (session) {
+          session.pendingPulse = null;
+          session.reveal.active = true;
+        }
         reveal?.point(x, y);
       }
     }
@@ -379,7 +394,10 @@ export function mountContinuousPortrait(wrapper, model, resources = []) {
   }, { passive: true, signal: lifecycle.signal });
   function leave() {
     clearRelease();
-    if (session) session.pendingPulse = null;
+    if (session) {
+      session.pendingPulse = null;
+      session.reveal.active = false;
+    }
     reveal?.leave();
   }
   const pointerLeave = event => {
@@ -389,7 +407,13 @@ export function mountContinuousPortrait(wrapper, model, resources = []) {
   };
   sceneElement.addEventListener('pointerleave', pointerLeave, { signal: lifecycle.signal });
   document.addEventListener('pointerleave', pointerLeave, { signal: lifecycle.signal });
-  document.addEventListener('focusin', leave, { signal: lifecycle.signal });
+  document.addEventListener('focusin', event => {
+    // A tap on the portrait can give its enclosing main pointer focus after
+    // pointerup. Keep the wave for that tap. Keyboard and control focus clear it.
+    if (touchReleased && event.target.matches?.('main:not(:focus-visible)') &&
+        event.target.contains(sceneElement)) return;
+    leave();
+  }, { signal: lifecycle.signal });
   addEventListener('scroll', leave, { passive: true, signal: lifecycle.signal });
   addEventListener('pointercancel', leave, { signal: lifecycle.signal });
   addEventListener('blur', leave, { signal: lifecycle.signal });

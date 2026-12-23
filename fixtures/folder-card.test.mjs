@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { folderGeometry } from '../scripts/folder-card.js';
+import { folderGeometry, mountFolderCards } from '../scripts/folder-card.js';
 
 const tokens = { tab: .62, notch: .1, closed: .2, open: .54 };
 
@@ -29,4 +29,41 @@ test('hidden or invalid geometry does not emit a broken mask', () => {
   }
   assert.equal(folderGeometry(360,480,100,{...tokens,tab:1}),null);
   assert.equal(folderGeometry(360,480,100,{...tokens,open:.1}),null);
+});
+
+test('each resized folder is measured once and all reads precede the mask writes', async t => {
+  const events = [], fonts = Promise.withResolvers();
+  let resized;
+  const globals = {
+    ResizeObserver: class { constructor(callback) { resized = callback; } observe() {} disconnect() {} },
+    document: { fonts: { ready: fonts.promise } },
+    getComputedStyle: () => ({ getPropertyValue: name => tokens[name.replace('--layout-folder-', '')] }),
+  };
+  for (const [key, value] of Object.entries(globals)) {
+    const prior = Object.getOwnPropertyDescriptor(globalThis, key);
+    t.after(() => { if (prior) Object.defineProperty(globalThis, key, prior); else delete globalThis[key]; });
+    globalThis[key] = value;
+  }
+  const cards = [0, 1].map(i => {
+    const card = { dataset: {}, style: { setProperty(name, value) { this[name] = value; } } };
+    const inner = { clientWidth: 360, clientHeight: 480, closest: () => card };
+    const copy = { get offsetHeight() { events.push('read' + i); return card.height; }, closest: () => card };
+    const face = { style: {} };
+    const edge = { setAttribute() { events.push('write' + i); }, querySelector: () => ({ setAttribute() {} }) };
+    card.height = 80;
+    card.querySelector = name => ({ inner, copy, face, edge })[name.replace('.folder-card__', '')];
+    card.querySelectorAll = () => [inner, copy];
+    return card;
+  });
+  const dispose = mountFolderCards({ querySelectorAll: () => cards });
+  assert.deepEqual(events.splice(0), ['read0', 'read1', 'write0', 'write1']);
+  cards[0].height = 480;
+  resized(cards.flatMap(card => card.querySelectorAll().map(target => ({ target }))));
+  assert.deepEqual(events.splice(0), ['read0', 'read1', 'write0', 'write1']);
+  assert.equal(cards[0].style['--folder-open'], '0%');
+  assert.equal(cards[1].style['--folder-open'], '54%');
+  dispose();
+  fonts.resolve();
+  await fonts.promise;
+  assert.deepEqual(events, [], 'a late font load cannot repaint a disposed deck');
 });

@@ -47,7 +47,7 @@ export function mount({ element }) {
   const total = looping ? count * Math.ceil((Math.floor(visible) * 2 + 1) / count) : count;
   const slotDistance = (value, focus) => looping ? wrapDistance(value - focus, total) : value - focus;
   const contained = root.dataset.deckField === 'container';
-  const centeredFinite = () => !contained && !looping && root.getBoundingClientRect().width > compactWidth;
+  let centeredFinite = false;
   const mod = value => (value % count + count) % count;
   const preference = motionPreference(document);
   const originals = cards.map(card => ({ style: card.getAttribute('style'), hidden: card.getAttribute('aria-hidden'), inert: card.inert, active: card.getAttribute('data-active') }));
@@ -78,70 +78,99 @@ export function mount({ element }) {
   const playbackControl = mountCarouselPlayback({ root, position, playback, advance: () => select(index + 1), isBusy: () => Boolean(drag), enabled: looping && root.dataset.autoplay === 'true' });
   const schedule = playbackControl.schedule;
   function detachDrag() {
-    const held = drag; drag = null; delete root.dataset.dragging;
-    if (held?.held && stage.hasPointerCapture(held.id)) stage.releasePointerCapture(held.id);
-    return held;
+    const gesture = drag; drag = null;
+    if (gesture?.held) delete root.dataset.dragging;
+    if (gesture?.captured && stage.hasPointerCapture(gesture.id)) stage.releasePointerCapture(gesture.id);
+    return gesture;
   }
-  function snap(node, apply) {
-    node.style.transition = 'none'; apply(); void node.offsetWidth; node.style.removeProperty('transition');
+  function cancelDrag() {
+    const gesture = detachDrag();
+    if (gesture?.held) layout(index, true);
+    if (gesture) schedule();
+  }
+  function finishSnaps(nodes) {
+    if (!nodes.length) return;
+    // Settle all jumps together before restoring the ordinary selection transition.
+    void stage.offsetWidth;
+    for (const node of nodes) node.style.removeProperty('transition');
   }
   function exchange(a, b) {
     const properties = ['transform', 'opacity', 'zIndex', 'visibility'];
     const first = getComputedStyle(a.node), second = getComputedStyle(b.node);
     const left = Object.fromEntries(properties.map(key => [key, first[key]]));
     const right = Object.fromEntries(properties.map(key => [key, second[key]]));
-    snap(a.node, () => Object.assign(a.node.style, right));
-    snap(b.node, () => Object.assign(b.node.style, left));
-    [a.node, b.node] = [b.node, a.node];
+    a.node.style.transition = b.node.style.transition = 'none';
+    Object.assign(a.node.style, right);
+    Object.assign(b.node.style, left);
+    finishSnaps([a.node, b.node]);
   }
-  function layout(focus = index, instant = false) {
-    if (disposed) return;
-    root.dataset.reduced = String(reduced());
-    if (!looping) focus = Math.max(0, Math.min(count - 1, focus));
+  function measure() {
     // Only a viewport field bleeds. An inset deck keeps its neighbours within
     // its owning column, without covering adjacent questions or controls.
     const viewportWidth = document.documentElement.clientWidth;
     const bounds = root.getBoundingClientRect();
+    centeredFinite = !contained && !looping && bounds.width > compactWidth;
     root.style.setProperty('--quote-field-width', `${contained ? bounds.width : viewportWidth}px`);
     root.style.setProperty('--quote-field-offset', `${contained ? 0 : viewportWidth / 2 - bounds.left - bounds.width / 2}px`);
+    const width = cards[0].offsetWidth;
+    // Rotated corners and the width-based drop need room even with long copy.
+    let clearance = width * (Math.sin(Math.abs(p.tilt) * Math.PI / 180) / 2 + 2 * p.drop);
+    if (contained) {
+      clearance = 0;
+      for (const card of cards) {
+        const height = card.offsetHeight;
+        for (const distance of [1, 2]) {
+          const value = placeCard(distance, p), angle = Math.abs(value.rotate) * Math.PI / 180;
+          const halfExtent = value.scale * (height * Math.cos(angle) + width * Math.sin(angle)) / 2;
+          clearance = Math.max(clearance, value.y * width + halfExtent - height / 2);
+        }
+      }
+    }
+    root.style.setProperty('--quote-clearance', `${clearance}px`);
+    return width;
+  }
+  function layout(focus = index, instant = false) {
+    if (disposed) return;
+    // A resize, font or preference change cancels the gesture and measures again.
+    const moving = drag?.held;
+    if (!moving) root.dataset.reduced = String(reduced());
+    if (!looping) focus = Math.max(0, Math.min(count - 1, focus));
+    const width = moving ? drag.width : measure();
     cards.forEach((card, account) => {
       const owned = slots.find(slot => slot.node === card);
       const nearest = slots.filter(slot => slot.number % count === account)
         .reduce((best, slot) => Math.abs(slotDistance(slot.number, focus)) < Math.abs(slotDistance(best.number, focus)) ? slot : best);
-      if (owned !== nearest) exchange(owned, nearest);
+      if (owned !== nearest) {
+        if (!instant) exchange(owned, nearest);
+        [owned.node, nearest.node] = [nearest.node, owned.node];
+      }
     });
-    const width = cards[0].offsetWidth;
-    let lowerClearance = 0;
-    if (contained) for (const card of cards) for (const distance of [1, 2]) {
-      const value = placeCard(distance, p), height = card.offsetHeight, angle = Math.abs(value.rotate) * Math.PI / 180;
-      const halfExtent = value.scale * (height * Math.cos(angle) + width * Math.sin(angle)) / 2;
-      lowerClearance = Math.max(lowerClearance, value.y * width + halfExtent - height / 2);
-    }
-    // Rotated corners and the width-based drop need room even with long copy.
-    if (!contained) root.style.setProperty('--quote-clearance', `${width * (Math.sin(Math.abs(p.tilt) * Math.PI / 180) / 2 + 2 * p.drop)}px`);
+    const snaps = [];
     const active = mod(index);
     slots.forEach(slot => {
       const distance = slotDistance(slot.number, focus), value = placeCard(distance, p);
       // A short set keeps its own balanced positions on a wide field. Selecting
       // another item changes emphasis without sliding the whole group aside.
-      const pose = centeredFinite() ? placeCard(slot.number - (count - 1) / 2, p) : value;
-      const canonical = cards.indexOf(slot.node), selected = canonical === active;
-      const apply = () => {
-        slot.node.style.transform = `translateX(${pose.x * 100}%) translateY(${pose.y * width}px) rotate(${pose.rotate}deg) scale(${value.scale})`;
-        slot.node.style.opacity = String(value.opacity);
-        slot.node.style.zIndex = String(value.z);
-        slot.node.style.visibility = Math.abs(distance) > visible ? 'hidden' : 'visible';
-      };
-      // Only a ring seam jumps; a deliberate multi-card selection still travels.
-      if (instant || (looping && slot.last !== null && Math.abs(distance - slot.last) > total / 2)) snap(slot.node, apply); else apply();
+      const pose = centeredFinite ? placeCard(slot.number - (count - 1) / 2, p) : value;
+      // The stylesheet already disables transitions throughout a drag.
+      const seam = looping && slot.last !== null && Math.abs(distance - slot.last) > total / 2;
+      if (!moving && (instant || seam)) {
+        slot.node.style.transition = 'none';
+        snaps.push(slot.node);
+      }
+      slot.node.style.transform = `translateX(${pose.x * 100}%) translateY(${pose.y * width}px) rotate(${pose.rotate}deg) scale(${value.scale})`;
+      slot.node.style.opacity = String(value.opacity);
+      slot.node.style.zIndex = String(value.z);
+      slot.node.style.visibility = Math.abs(distance) > visible ? 'hidden' : 'visible';
       slot.last = distance;
+      // Moving changes the pose, but the same original card still owns focus.
+      if (moving) return;
+      const canonical = cards.indexOf(slot.node), selected = canonical === active;
       slot.node.dataset.active = String(selected);
       slot.node.inert = canonical < 0 || (!printing && !selected);
       slot.node.setAttribute('aria-hidden', String(canonical < 0 || (!printing && !selected)));
     });
-    // Keep the lower allowance stable through selection/drag, so observing the
-    // stage cannot cancel a gesture or move its controls as neighbours change.
-    if (contained) root.style.setProperty('--quote-clearance', `${Math.max(0, lowerClearance)}px`);
+    finishSnaps(snaps);
   }
   function select(value, initiator, instant = false) {
     if (!looping) value = Math.max(0, Math.min(count - 1, value));
@@ -149,6 +178,8 @@ export function mount({ element }) {
     const leaving = cards.some((card, i) => i !== nextAccount && card.contains(document.activeElement));
     const fromCard = Boolean(initiator && cards.some(card => card.contains(initiator)));
     if (leaving && !fromCard) (initiator || buttons[nextAccount]).focus();
+    // Release can arrive between paints. Start travel at the last dragged pose.
+    if (drag?.held && !instant && !reduced()) void stage.offsetWidth;
     detachDrag(); index = value; layout(index, instant);
     // A key pressed on a card link follows the selection to the new card's link once layout makes it live.
     if (leaving && fromCard) (cards[nextAccount].querySelector('a') || buttons[nextAccount]).focus();
@@ -212,39 +243,50 @@ export function mount({ element }) {
       select(edge === null ? index + (event.key === 'ArrowRight' ? 1 : -1) : looping ? index + wrapDistance(edge - mod(index), count) : edge, event.target);
     });
     listen(stage, 'pointerdown', event => {
+      if (drag) return;
       suppressPointerClick = false;
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.target.closest('button,input,textarea,select,[contenteditable]') || window.getSelection()?.toString()) return;
-      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, offset: 0, held: false };
+      drag = { id: event.pointerId, x: event.clientX, y: event.clientY, offset: 0,
+        link: Boolean(event.target.closest('a')), held: false, captured: false };
       schedule();
     });
     listen(stage, 'pointermove', event => {
       if (!drag || event.pointerId !== drag.id) return;
-      if (window.getSelection()?.toString()) { suppressPointerClick = false; restore(); return; }
-      if (event.pointerType === 'mouse' && event.buttons === 0) { restore(); return; }
+      if (window.getSelection()?.toString() || (event.pointerType === 'mouse' && event.buttons === 0)) {
+        cancelDrag(); return;
+      }
       const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
       if (!drag.held) {
-        if (Math.abs(dy) > intent && Math.abs(dy) > Math.abs(dx)) { restore(); return; }
+        if (Math.abs(dy) > intent && Math.abs(dy) > Math.abs(dx)) { cancelDrag(); return; }
         if (Math.abs(dx) < intent || Math.abs(dx) <= Math.abs(dy)) return;
-        drag.held = true; stage.setPointerCapture(event.pointerId); root.dataset.dragging = 'true';
+        drag.width = cards[0].offsetWidth;
+        if (!drag.width) { cancelDrag(); return; }
+        drag.held = true; root.dataset.dragging = 'true';
       }
-      event.preventDefault();
-      drag.offset = -dx / (cards[0].offsetWidth * p.step);
+      drag.offset = -dx / (drag.width * p.step);
+      // Stage capture retargets the click. Keep a link's native target through
+      // small movements, then own the swipe even if the reader reverses it.
+      if (!drag.captured && (!drag.link || Math.abs(drag.offset) >= threshold)) {
+        stage.setPointerCapture(event.pointerId); drag.captured = true;
+        // A resize or lost capture may end the swipe before pointerup.
+        suppressPointerClick = true;
+      }
+      if (drag.captured) event.preventDefault();
       if (!reduced()) layout(index + drag.offset, true);
     });
     listen(stage, 'pointerup', event => {
       if (!drag || event.pointerId !== drag.id) return;
-      const shift = drag.held ? releaseShift(drag.offset, threshold) : 0;
-      suppressPointerClick = drag.held;
-      select(index + shift);
+      if (!drag.held) { cancelDrag(); return; }
+      select(index + releaseShift(drag.offset, threshold));
     });
-    listen(stage, 'pointercancel', event => { if (drag?.id === event.pointerId) { suppressPointerClick = false; restore(); } });
+    listen(stage, 'pointercancel', event => { if (drag?.id === event.pointerId) cancelDrag(); });
     listen(stage, 'click', event => {
       if (!suppressPointerClick || !event.detail || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       suppressPointerClick = false; event.preventDefault(); event.stopPropagation();
     });
     listen(stage, 'dragstart', event => { if (drag && event.target.closest('a')) event.preventDefault(); });
-    listen(stage, 'lostpointercapture', event => { if (event.target === stage && drag?.id === event.pointerId) restore(); });
-    listen(stage, 'pointerleave', () => { if (drag && !drag.held) restore(); });
+    listen(stage, 'lostpointercapture', event => { if (event.target === stage && drag?.id === event.pointerId) cancelDrag(); });
+    listen(stage, 'pointerleave', event => { if (drag && drag.id === event.pointerId && !drag.captured) cancelDrag(); });
     if (wheeled) listen(stage,'wheel',event=>{
       if (event.ctrlKey || event.metaKey) return;
       const delta=Math.abs(event.deltaX)>Math.abs(event.deltaY)?event.deltaX:event.deltaY;

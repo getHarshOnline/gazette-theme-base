@@ -47,7 +47,7 @@ test('pose metadata consumes resolved content links and rejects incomplete or un
   }
 });
 
-function rig({finePointer=true,decodeFailure=false,noGPU=false}={}){
+function rig({finePointer=true,decodeFailure=false,noGPU=false,still,bitmapFromStill}={}){
   const originals=new Map();
   const install=(key,value)=>{originals.set(key,Object.getOwnPropertyDescriptor(globalThis,key));Object.defineProperty(globalThis,key,{value,writable:true,configurable:true});};
   class Node extends EventTarget {
@@ -59,7 +59,9 @@ function rig({finePointer=true,decodeFailure=false,noGPU=false}={}){
   const doc=new Node(), win=new Node(), wrapper=new Node(), hero=new Node();
   const draws=[],bitmaps=[],requests=[],surfaces=[],uniforms=[],apertures=[];let observer,serial=0,now=0;
   const pending=new Map(),fine=new Node(),preference=new Node();fine.matches=finePointer;preference.matches=false;
-  wrapper.querySelectorAll=()=>links();wrapper.querySelector=selector=>selector==='.ambient-still img'?{alt:'A mechanical observer'}:hero;
+  wrapper.ownerDocument.location = new URL(wrapper.ownerDocument.baseURI);
+  still ??= {alt:'A mechanical observer'};
+  wrapper.querySelectorAll=()=>links();wrapper.querySelector=selector=>selector==='.ambient-still img'?still:hero;
   doc.documentElement={dataset:{}};doc.hidden=false;
   doc.createElement=name=>{
     assert.equal(name,'canvas');const canvas=new Node();
@@ -74,7 +76,14 @@ function rig({finePointer=true,decodeFailure=false,noGPU=false}={}){
   Object.assign(window, { requestAnimationFrame, cancelAnimationFrame });
   install('performance',{now:()=>now});
   install('fetch',async url=>{requests.push(url);if(decodeFailure===true||typeof decodeFailure==='string'&&url.endsWith('/'+decodeFailure+'.png'))throw Error('missing');return {ok:true,blob:async()=>({url})};});
-  install('createImageBitmap',async blob=>{const bitmap={width:2,height:2,url:blob.url,closed:false,close(){this.closed=true;}};bitmaps.push(bitmap);return bitmap;});
+  install('createImageBitmap', async image => {
+    const bitmap = image === still && bitmapFromStill ? await bitmapFromStill() : {
+      width: 2, height: 2, url: image === still ? still.currentSrc : image.url, closed: false,
+      close() { this.closed = true; }
+    };
+    bitmaps.push(bitmap);
+    return bitmap;
+  });
   const destroy=mountAmbientPoses({wrapper,model:model()});
   return {wrapper,hero,doc,win,fine,preference,draws,bitmaps,requests,pending,surfaces,uniforms,apertures,
     visibility(value){observer.fn([{isIntersecting:value}]);},
@@ -142,5 +151,95 @@ test('unavailable GPU or a missing late pose never exposes partial artwork',asyn
       assert.ok(f.bitmaps.every(bitmap=>bitmap.closed));
       assert.equal(f.requests.length,options.noGPU?0:5);
     }finally{f.close();}
+  }
+});
+
+const frontURL = links()[0].href;
+const frontStill = () => ({ currentSrc: frontURL, src: frontURL, naturalWidth: 1, decode: async () => {} });
+
+test('the exact responsive still supplies the registered front once the pointer is eligible', async () => {
+  const f = rig({ finePointer: false, still: frontStill() });
+  try {
+    f.visibility(true);
+    await settle();
+    assert.equal(f.apertures.length, 0);
+    assert.equal(f.requests.length, 0);
+    assert.equal(f.bitmaps.length, 0);
+    f.fine.matches = true;
+    f.fine.dispatchEvent(new Event('change'));
+    await settle();
+    f.tick();
+    assert.equal(f.apertures.length, 2);
+    assert.deepEqual(f.requests, links().slice(1).map(link => link.href));
+    assert.equal(f.bitmaps.length, 5);
+    assert.equal(f.bitmaps[0].url, frontURL);
+    assert.ok(f.draws.some(draw => draw.source === f.bitmaps[0]));
+    assert.ok(f.bitmaps.every(bitmap => bitmap.closed));
+    assert.equal(f.wrapper.getAttribute('data-ambient-ready'), 'true');
+    f.visibility(false);
+    f.visibility(true);
+    await settle();
+    f.tick();
+    assert.equal(f.apertures.length, 2);
+    assert.equal(f.wrapper.getAttribute('data-ambient-ready'), 'true');
+  } finally { f.close(); }
+});
+
+test('a smaller, changed, unavailable or foreign still leaves all five pose requests intact', async () => {
+  for (const reason of ['responsive', 'selection', 'decode', 'foreign', 'dimensions', 'changed bitmap']) {
+    const still = frontStill();
+    let decoded = false;
+    still.decode = async () => {
+      decoded = true;
+      if (reason === 'decode') throw Error('Still unavailable');
+      if (reason === 'selection') still.currentSrc = 'https://example.test/small.png';
+    };
+    if (reason === 'responsive') still.currentSrc = 'https://example.test/small.png';
+    const rejected = { width: reason === 'dimensions' ? 1 : 2, height: 2, closed: false,
+      close() { this.closed = true; } };
+    const f = rig({ still, bitmapFromStill() {
+      if (reason === 'changed bitmap') still.currentSrc = 'https://example.test/other.png';
+      return rejected;
+    } });
+    try {
+      if (reason === 'foreign') f.wrapper.ownerDocument.location = new URL('https://other.test/');
+      f.visibility(true);
+      await settle();
+      f.tick();
+      assert.equal(decoded, !['responsive', 'foreign'].includes(reason), reason);
+      assert.deepEqual(f.requests, links().map(link => link.href), reason);
+      assert.equal(rejected.closed, ['dimensions', 'changed bitmap'].includes(reason), reason);
+      assert.ok(!f.draws.some(draw => draw.source === rejected), reason);
+      assert.equal(f.wrapper.getAttribute('data-ambient-ready'), 'true', reason);
+    } finally { f.close(); }
+  }
+});
+
+test('a replaced queue discards a late still without starting another pose sequence', async () => {
+  for (const stage of ['decode', 'bitmap']) {
+    const still = frontStill();
+    let resume;
+    const pending = new Promise(resolve => { resume = resolve; });
+    const late = { width: 2, height: 2, closes: 0, close() { this.closes++; } };
+    if (stage === 'decode') still.decode = () => pending;
+    const f = rig({ still, bitmapFromStill: () => pending });
+    try {
+      f.visibility(true);
+      await settle();
+      assert.equal(f.requests.length, 0);
+      f.visibility(false);
+      still.currentSrc = 'https://example.test/small.png';
+      f.visibility(true);
+      await settle();
+      f.tick();
+      still.currentSrc = frontURL;
+      resume(late);
+      await settle();
+      f.tick();
+      assert.equal(late.closes, stage === 'bitmap' ? 1 : 0);
+      assert.ok(!f.draws.some(draw => draw.source === late));
+      assert.deepEqual(f.requests, links().map(link => link.href));
+      assert.equal(f.wrapper.getAttribute('data-ambient-ready'), 'true');
+    } finally { f.close(); }
   }
 });

@@ -370,6 +370,36 @@ test('opening card details does not reset an in-flight horizontal scroll', () =>
 });
 
 
+for (const articleListing of [false, true]) test(`scroll measures the row before painting ${articleListing ? 'articles' : 'results'}`, () => {
+  fixture(({ list, cards, output, flush }) => {
+    flush(); list.scrollLeft = 30;
+    const operations = [];
+    const observe = (node, name) => {
+      const value = node[name];
+      Object.defineProperty(node, name, { get() { operations.push(name); return value; } });
+    };
+    observe(list, 'scrollLeft'); observe(list, 'clientWidth');
+    for (const entry of list.children) {
+      observe(entry, 'offsetLeft'); observe(entry, 'offsetWidth');
+    }
+    for (const card of cards) {
+      const write = card.style.setProperty.bind(card.style);
+      card.style.setProperty = (name, value) => { operations.push('paint'); write(name, value); };
+    }
+    let updates = 0;
+    Object.defineProperty(output, 'textContent', { set() { updates++; } });
+    list.fire('scroll'); list.fire('scroll'); flush();
+    assert.equal(operations.filter(name => name === 'scrollLeft').length, 1);
+    assert.equal(operations.filter(name => name === 'clientWidth').length, 1);
+    for (const name of ['offsetWidth', 'offsetLeft', 'paint']) {
+      assert.equal(operations.filter(op => op === name).length, cards.length);
+    }
+    assert.equal(operations.indexOf('paint'), operations.length - cards.length);
+    assert.equal(updates, 0, 'the same nearest card keeps its counter');
+    assert.equal(Number(cards[0].style['--depth-distance']), .15);
+  }, { articleListing });
+});
+
 test('depth distance follows scroll continuously and is removed on disposal', () => {
   fixture(({list,cards,view,flush}) => {
     flush();

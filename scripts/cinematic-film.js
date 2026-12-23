@@ -119,6 +119,15 @@ export function mountCinematicFilm({ element, film }) {
   const initialLayout = wrapper.getAttribute('data-film-layout');
   const initialTiming = wrapper.getAttribute('data-film-timing');
   const transparent = Boolean(film.transparent);
+  // A transparent edit can hold one picture across several positions, even
+  // across departure. The positions still drive the captions and the cut.
+  if (transparent) for (const source of Object.values(sources)) {
+    const holds = [];
+    source.full.forEach((url, i) => {
+      holds.push(url === source.full[i - 1] ? holds[i - 1] : i);
+    });
+    if (holds.some((start, i) => start !== i)) source.holds = holds;
+  }
   const ctx = canvas.getContext('2d', {alpha:transparent});
   if (!ctx) return;
   wrapper.setAttribute('data-film-layout',flow?'flow':'pinned');
@@ -185,10 +194,10 @@ export function mountCinematicFilm({ element, film }) {
   const preference = () => !motionSetting.reduced();
   // Action and reading end at the authored departure frame when pinning ends.
   // Only departure uses the remaining measured box; document sections never overlap.
-  const progress = () => {
+  const progress = (bounds) => {
     const returning=resizeReturns.get(window);
     if(returning?.owner===wrapper)return returning.position;
-    const box=wrapper.getBoundingClientRect(), lead=(film.approach??0)*innerHeight;
+    const box=bounds??wrapper.getBoundingClientRect(), lead=(film.approach??0)*innerHeight;
     if(flow)return filmPassageProgress(box.top,box.height,innerHeight);
     if(!(distance>0))return 0;
     const pinned=clamp((lead-box.top)/(distance+lead));
@@ -206,9 +215,10 @@ export function mountCinematicFilm({ element, film }) {
   function rememberPosition(force=false) {
     if(resizeReturns.get(window)?.owner===wrapper)return;
     if(!force&&readingPosition&&(readingPosition.width!==innerWidth||readingPosition.height!==innerHeight))return;
-    const box=wrapper.getBoundingClientRect();
+    const box=wrapper.getBoundingClientRect(), position=progress(box);
     readingPosition={width:innerWidth,height:innerHeight,origin:scrollY+box.top,boxHeight:box.height,
-      position:progress(),occupied:!flow&&drawn&&box.top<=0&&box.bottom>=innerHeight&&progress()<1};
+      position,occupied:!flow&&drawn&&box.top<=0&&box.bottom>=innerHeight&&position<1};
+    return box;
   }
   function cancelResizeReturn() {
     const returning=resizeReturns.get(window);
@@ -216,8 +226,9 @@ export function mountCinematicFilm({ element, film }) {
     cancelAnimationFrame(returning.frame);resizeReturns.delete(window);
   }
   function preserveReadingPosition() {
-    const before=readingPosition,box=wrapper.getBoundingClientRect();
+    const before=readingPosition;
     if(!before?.occupied||!drawn||flow||resizeReturns.has(window))return;
+    const box=wrapper.getBoundingClientRect();
     if(before.width===innerWidth&&before.height===innerHeight&&before.origin===scrollY+box.top&&before.boxHeight===box.height)return;
     const returning={owner:wrapper,position:before.position,frame:0};
     resizeReturns.set(window,returning);
@@ -231,8 +242,10 @@ export function mountCinematicFilm({ element, film }) {
   }
   // Once the scene unpins into document flow, its geometry cannot wait for the smoothed playhead.
   // A reversal keeps this seek until a current frame can replace the tail pose.
-  function synchronizeDeparture(position=progress()) {
-    if(film.departureAt!==undefined&&position>=film.departureAt)departureSeeking=true;
+  function synchronizeDeparture(position) {
+    if(film.departureAt===undefined)return false;
+    position??=progress();
+    if(position>=film.departureAt)departureSeeking=true;
     if(!departureSeeking)return false;
     head=at(position);return true;
   }
@@ -249,7 +262,8 @@ export function mountCinematicFilm({ element, film }) {
     }
     return clamp(raw,...presentationWindow);
   };
-  const visible = (margin=0) => { const b=wrapper.getBoundingClientRect();return b.top<innerHeight*(1+margin)&&b.bottom> -innerHeight*margin; };
+  const visible = (margin=0, box=wrapper.getBoundingClientRect()) =>
+    box.top<innerHeight*(1+margin)&&box.bottom> -innerHeight*margin;
   const restoreAttribute = (node,name,value) => value===null ? node.removeAttribute(name) : node.setAttribute(name,value);
   const restorePresentation = () => initialPresentation.forEach((value,name)=>value?wrapper.style.setProperty(name,value):wrapper.style.removeProperty(name));
   // Presentation can protect persistent navigation as the film region yields to the next surface.
@@ -259,15 +273,19 @@ export function mountCinematicFilm({ element, film }) {
     if(printing){restoreAttribute(wrapper,'data-film-position',initialPosition);wrapper.style.removeProperty('--film-copy-clip');return;}
     const bounds=wrapper.getBoundingClientRect();
     // Before enhancement the mount is hidden; observe the storyboard's last viewport without pinning it.
-    const stageHeight=drawn||prepared?(film.nativeFrame?story.querySelector('.cinematic-stage')?.getBoundingClientRect().height:element.getBoundingClientRect().height)||innerHeight:innerHeight;
-    const position=bounds.bottom<=0?'after':bounds.top>0?'before':
-      bounds.bottom<stageHeight?'leaving':'pinned';
+    let position=bounds.bottom<=0?'after':bounds.top>0?'before':'pinned';
+    if(position==='pinned'){
+      const stage=film.nativeFrame?story.querySelector('.cinematic-stage'):element;
+      const height=(drawn||prepared)&&stage?.getBoundingClientRect().height||innerHeight;
+      if(bounds.bottom<height)position='leaving';
+    }
     if(wrapper.getAttribute('data-film-position')!==position)wrapper.setAttribute('data-film-position',position);
     // Only copy yields beneath the persistent masthead. The film and its lighting continue.
-    const copyStage=story.querySelector('.cinematic-stage');
-    const clearance=(drawn||prepared)&&position==='leaving'&&masthead&&copyStage?
+    const copyStage=(drawn||prepared)&&position==='leaving'&&masthead&&story.querySelector('.cinematic-stage');
+    const clearance=copyStage?
       Math.max(0,masthead.getBoundingClientRect().bottom-copyStage.getBoundingClientRect().top):0;
-    wrapper.style.setProperty('--film-copy-clip',`${clearance}px`);
+    const clip=`${clearance}px`;
+    if(wrapper.style.getPropertyValue('--film-copy-clip')!==clip)wrapper.style.setProperty('--film-copy-clip',clip);
   }
   function resetCopy() {
     for(const {letters} of letterGroups)for(const letter of letters){letter.style.removeProperty('opacity');letter.style.removeProperty('filter');}
@@ -288,6 +306,11 @@ export function mountCinematicFilm({ element, film }) {
     if(focusRestorers.has(focus))return false;
     return Boolean(focus?.matches?.('a[href], button, input, select, textarea, summary, [contenteditable="true"], [tabindex]') && node.contains(focus));
   }
+  function setAvailable(node, visible) {
+    const hidden = !visible;
+    if (node.inert !== hidden) node.inert = hidden;
+    if (node.getAttribute('aria-hidden') !== String(hidden)) node.setAttribute('aria-hidden', String(hidden));
+  }
   function copy() {
     const copyTime=copyPosition();
     const cardValues=cards.map((card,i)=>card!==document.activeElement&&focusWithin(card)?1:filmVisibility(copyTime,film.cards[i]));
@@ -296,7 +319,7 @@ export function mountCinematicFilm({ element, film }) {
       const v=focused?1:filmVisibility(copyTime,film.windows[i]);
       lines[i].forEach((line,k)=>setLine(line,focusWithin(line)?1:filmLineVisibility(v,k,gain,stagger)));
       const contentVisible=v>0||cards.some((card,k)=>beat.contains(card)&&cardValues[k]>0);
-      beat.inert=!contentVisible;beat.setAttribute('aria-hidden',String(!contentVisible));
+      setAvailable(beat, contentVisible);
       beat.style.pointerEvents=contentVisible?'auto':'none';
     });
     if(choreography) {
@@ -330,13 +353,15 @@ export function mountCinematicFilm({ element, film }) {
       const departing=wrapper.getAttribute('data-film-position')==='leaving'&&masthead&&
         card.getBoundingClientRect().top<masthead.getBoundingClientRect().bottom;
       if(departing)card.style.opacity='0';
-      card.inert=v<=0;card.setAttribute('aria-hidden',String(v<=0));card.style.pointerEvents=v>0&&!departing?'auto':'none';
+      setAvailable(card, v > 0);
+      card.style.pointerEvents=v>0&&!departing?'auto':'none';
     });
   }
   const departureFrame=film.departureAt===undefined?Infinity:Math.round(at(film.departureAt)*film.fps);
   const matchesPhase=(index,center)=>(index>=departureFrame)===(center>=departureFrame);
-  function paint() {
-    const position=progress(),synchronous=synchronizeDeparture(position),pictures=session?.pictures;
+  function paint(transient = -1) {
+    const position=film.departureAt===undefined?undefined:progress();
+    const synchronous=synchronizeDeparture(position),pictures=session?.pictures;
     if(!pictures?.size){if(synchronous)canvas.style.visibility='hidden';return false;}
     const wanted=clamp(Math.round(head*film.fps),0,film.frames-1);
     const available=[...pictures.keys()];
@@ -349,6 +374,10 @@ export function mountCinematicFilm({ element, film }) {
       between.length?between:session.missing.has(wanted)?available:[];
     if(!candidates.length){if(synchronous)canvas.style.visibility='hidden';return !synchronous;}
     const index=candidates.reduce((a,b)=>Math.abs(b-wanted)<Math.abs(a-wanted)?b:a);
+    // A distant stop may be ready before the missing picture’s neighbours.
+    // Wait for the closer fallback instead of jumping ahead and back.
+    if (!synchronous && !between.length && Math.abs(index - wanted) > 1 &&
+        [...session.pending.keys()].some(i => Math.abs(i - wanted) < Math.abs(index - wanted))) return true;
     const samePicture = index === painted || (transparent && sources[variant].full[index] === sources[variant].full[painted]);
     if(!dirty&&samePicture&&paintedInFull){
       painted=index;canvas.style.visibility='visible';
@@ -361,7 +390,7 @@ export function mountCinematicFilm({ element, film }) {
     const w=image.width*scale,h=image.height*scale,jump=Math.abs(index-painted);
     // Authored transparent frames must erase former pixels on forward and reverse travel.
     if(transparent)ctx.clearRect(0,0,width,height);
-    const canBlend = !transparent && !synchronous && !dirty && index !== session.following;
+    const canBlend = !transparent && !synchronous && !dirty && index !== transient;
     const alpha = canBlend && jump >= 1 && jump <= 2 ? 1 - persistence : 1;
     ctx.globalAlpha=alpha;
     ctx.drawImage(image,(width-w)*film.focus[0],(height-h)*film.focus[1],w,h);
@@ -380,6 +409,13 @@ export function mountCinematicFilm({ element, film }) {
     if(film.intro)introStarted??=now;
     const position=progress(),target=Math.max(at(position),introProgress(now)*(film.frames-1)/film.fps);
     head=synchronizeDeparture(position)?target:advanceFilm(head,target,last?(now-last)/1000:0,physics);last=now;
+    // A scroll event can skip a tick. Wait for two still intervals before
+    // fetching the destination while the playhead is catching up.
+    if (session) {
+      session.stillTicks = session.position === position && !navigation ? session.stillTicks + 1 : 0;
+      session.position = position;
+      session.target = Math.round(target * film.fps);
+    }
     try {pump();paint();copy();} catch {fail();return;}
     if(navigation?.arrived&&head===target){
       const arrival=navigation;cancelNavigation();
@@ -402,26 +438,32 @@ export function mountCinematicFilm({ element, film }) {
   function fail() {failed=true;state();}
   function acquire() {
     if(disposed||!active)return;
-    session={abort:new AbortController(),pictures:new Map(),pending:new Map(),missing:new Set(),bytes:0,frameBytes:0,following:undefined,
+    session={abort:new AbortController(),pictures:new Map(),pending:new Map(),missing:new Set(),bytes:0,frameBytes:0,
       compact:sources[variant].compact&&preferCompactFrames()};
     if(!drawn||film.prepare)head=resumePosition?.head??at(pendingTarget?restFor(pendingTarget):progress());
     pump();
   }
   function residentWindow(current) {
-    synchronizeDeparture();
+    const position=progress();
+    synchronizeDeparture(position);
     const center=clamp(Math.round(head*film.fps),0,film.frames-1);
     const capacity=current.frameBytes?Math.max(1,Math.floor(film.decodedByteLimit/current.frameBytes)):1;
-    const position=progress();
     if(position>0)openingInterrupted=true;
     const opening=film.intro&&!openingInterrupted;
     const target=clamp(Math.round(at(position)*film.fps),0,film.frames-1);
-    // Follow the playhead during a scrub. A distant scroll target may move again
-    // before it decodes. Link travel has a fixed destination worth warming.
+    // Track the playhead during a scrub. A link already has a fixed destination.
     const nearby = center + Math.sign(target - center);
-    const destination = drawn && !departureSeeking ? (navigation?.frame ?? nearby) : target;
+    const resting = !opening && drawn && painted >= 0 && !navigation && !departureSeeking &&
+      position === current.position && target === current.target && current.stillTicks >= 2 && capacity > 1 && film.concurrency > 1 &&
+      Math.abs(target - center) > 1 && !current.missing.has(center) && !current.missing.has(target);
+    const destination = !drawn || departureSeeking || resting ? target : navigation?.frame ?? nearby;
     const desired=filmFrameWindow(film.frames,center,capacity,destination);
     const followsScroll = drawn && !navigation && (departureSeeking || center !== target);
-    return {center,capacity,desired,opening,followsScroll};
+    // Centre first. Keep a pending request at its original index until it
+    // finishes, then use its pixels at the position the reader has reached.
+    const holds = !opening && sources[variant].holds;
+    const slot = holds ? index => desired.find(i => holds[i] === holds[index]) ?? index : null;
+    return {center,capacity,desired,opening,followsScroll,slot,resting};
   }
   function advancesPicture(index, center) {
     return painted >= 0 && ((painted < index && index <= center) || (center <= index && index < painted));
@@ -431,21 +473,39 @@ export function mountCinematicFilm({ element, film }) {
   }
   function pump() {
     const current=session;if(!active||!current||disposed)return;
-    const {center,capacity,desired,opening,followsScroll}=residentWindow(current);
-    // A slow link may never finish decoding the live window. Let one request
-    // finish as long as its picture would still advance toward the playhead.
-    const canFinish = index => usefulDuringScroll(index,center,followsScroll);
-    if(!canFinish(current.following)||!current.pending.has(current.following))
-      current.following=undefined;
-    // Let the opening finish one useful request at a time as its clock advances.
-    for(const [index,request] of current.pending)if(!opening&&!desired.includes(index)&&(current.frameBytes||departureSeeking)){
-      if(index===current.following)continue;
-      if(current.following===undefined&&canFinish(index)){current.following=index;continue;}
-      current.pending.delete(index);request.abort();
+    const {center,capacity,desired,opening,followsScroll,slot,resting}=residentWindow(current);
+    const limit = current.frameBytes && !opening ? Math.min(capacity,film.concurrency) : 1;
+    // A request can leave the decoded window and still advance the scene.
+    // Keep those requests, reserving a slot for a stop or a phase change.
+    const stop = departureSeeking && limit > 1 ? center : resting ? desired[1] : undefined;
+    const priority = slot && stop !== undefined ? slot(stop) : stop;
+    const covers = index => (slot ? slot(index) : index) === priority;
+    const reserve = priority !== undefined && current.pending.size >= limit && !current.missing.has(priority) &&
+      ![...current.pending.keys(), ...current.pictures.keys()].some(covers);
+    let trailing;
+    for (const [index,request] of current.pending) {
+      if (opening || (!current.frameBytes && !departureSeeking) || desired.includes(slot ? slot(index) : index)) continue;
+      if (usefulDuringScroll(index,center,followsScroll)) {
+        trailing = index;
+        continue;
+      }
+      current.pending.delete(index);
+      request.abort();
+    }
+    if (reserve && trailing !== undefined && current.pending.size >= limit) {
+      current.pending.get(trailing).abort();
+      current.pending.delete(trailing);
     }
     // Evict decoded pixels, never frame addresses. Reverse travel can request every original again.
-    for(const [i,image] of current.pictures)if(opening?i!==painted:!desired.includes(i)){
-      current.bytes-=image.width*image.height*4;image.close();current.pictures.delete(i);
+    for(const [i,image] of current.pictures){
+      const position = slot ? slot(i) : i;
+      if(opening ? i !== painted : !desired.includes(position) || (position !== i && current.pictures.has(position))){
+        current.bytes-=image.width*image.height*4;image.close();current.pictures.delete(i);
+      } else if (position !== i) {
+        current.pictures.delete(i);
+        current.pictures.set(position, image);
+        current.missing.delete(position);
+      }
     }
     let candidates;
     if(opening){
@@ -456,11 +516,18 @@ export function mountCinematicFilm({ element, film }) {
         while(next<film.frames&&current.missing.has(next))next++;
       }
       candidates=next>painted&&next<film.frames?[next]:[];
-    }else candidates=current.frameBytes?desired:filmFrameWindow(film.frames,center,film.frames);
-    const limit=current.frameBytes&&!opening?Math.min(capacity,film.concurrency):1;
+    } else if (resting) candidates = [desired[1],center,...desired.slice(2)];
+    // Spread requests over successive positions when the link falls behind.
+    else if (trailing !== undefined && !current.missing.has(center)) candidates = [center];
+    else candidates=current.frameBytes?desired:filmFrameWindow(film.frames,center,film.frames);
+    const reserved = slot && new Set(Array.from(current.pending.keys(), slot));
     for(const i of candidates){
       if(current.pending.size>=limit)break;
-      if(current.pictures.has(i)||current.pending.has(i)||current.missing.has(i))continue;
+      // If one request failed, another position in the hold can supply the same pixels.
+      const position = slot ? slot(i) : i;
+      if(current.missing.has(i) || current.pictures.has(position) ||
+         (reserved ? reserved.has(position) : current.pending.has(i))) continue;
+      reserved?.add(position);
       const request=new AbortController();current.pending.set(i,request);void load(current,i,request);
     }
     if(!current.pending.size&&!current.pictures.size){fail();}
@@ -499,15 +566,23 @@ export function mountCinematicFilm({ element, film }) {
       const bytes=bitmap.width*bitmap.height*4;
       if(!bytes||bytes>film.decodedByteLimit){bitmap.close();bitmap=null;fail();return;}
       current.frameBytes=Math.max(current.frameBytes,bytes);
-      const {center,desired,opening,followsScroll}=residentWindow(current);
-      const useful = index === current.following && usefulDuringScroll(index,center,followsScroll);
-      if(opening?index<=painted||drawn&&index>center:!desired.includes(index)&&!useful){bitmap.close();bitmap=null;return;}
+      const {center,desired,opening,followsScroll,slot}=residentWindow(current);
+      const position = slot ? slot(index) : index;
+      const useful = !desired.includes(position) && usefulDuringScroll(index,center,followsScroll);
+      const obsolete = opening ? index <= painted || drawn && index > center : !desired.includes(position) && !useful;
+      if (obsolete || current.pictures.has(position)) {bitmap.close();bitmap=null;return;}
       // Exact byte accounting also protects mixed-dimension inputs.
       while(current.bytes+bytes>film.decodedByteLimit&&current.pictures.size){
         const farthest=[...current.pictures.keys()].reduce((a,b)=>Math.abs(b-center)>Math.abs(a-center)?b:a);
         const old=current.pictures.get(farthest);current.bytes-=old.width*old.height*4;old.close();current.pictures.delete(farthest);
       }
-      current.pictures.set(index,bitmap);current.bytes+=bytes;bitmap=null;
+      current.pictures.set(position,bitmap);current.bytes+=bytes;bitmap=null;
+      current.missing.delete(position);
+      // A neighbour may finish after the picture and its caption have settled.
+      // The queue still advances in finally.
+      if (drawn && !dirty && !opening && !navigation && !departureSeeking &&
+          position !== center && center === painted && paintedInFull &&
+          current.pictures.has(center) && canvas.style.visibility === 'visible') return;
       if(!drawn){
         // Prepared scenes already own their scroll geometry. Other films retain decode-first enhancement.
         drawn=true;wrapper.dataset.islandState='drawn';resize(false);
@@ -519,7 +594,7 @@ export function mountCinematicFilm({ element, film }) {
         else head=at(progress());
       }
       rememberPosition();
-      try {paint();copy();schedule();} catch {fail();}
+      try {paint(useful ? position : -1);copy();schedule();} catch {fail();}
     }catch{
       bitmap?.close();if(session===current&&!current.abort.signal.aborted&&!request.signal.aborted){current.missing.add(index);schedule();}
     }finally{
@@ -716,11 +791,22 @@ export function mountCinematicFilm({ element, film }) {
     // focusing an inert scene while its visual edit is still travelling.
     if(travel)navigate(target,document.activeElement);else seek(target);
   });
-  if(entryAnchor)on(entryAnchor,'focus',()=>{
-    // Native skip-link focus stays on main; reconcile after the browser scrolls it.
-    cancelAnimationFrame(navigationFrame);
-    navigationFrame=requestAnimationFrame(()=>{navigationFrame=0;if(!disposed&&document.activeElement===entryAnchor)seek(beats[film.entryBeat],false);});
-  });
+  if(entryAnchor){
+    // Pressing a caption can focus its nearest focusable ancestor, main.
+    // A tap also sends mouse events, after the touch pointer has lifted.
+    let pressingContent=false;
+    const releasePress=()=>{pressingContent=false;};
+    on(window,'mousedown',event=>{pressingContent=entryAnchor.contains(event.target);},{capture:true});
+    on(window,'mouseup',releasePress,{capture:true});
+    on(window,'keydown',releasePress,{capture:true});
+    on(window,'blur',releasePress);
+    on(entryAnchor,'focus',()=>{
+      if(pressingContent)return;
+      // Native skip-link focus stays on main. Reconcile after the browser scrolls it.
+      cancelAnimationFrame(navigationFrame);
+      navigationFrame=requestAnimationFrame(()=>{navigationFrame=0;if(!disposed&&document.activeElement===entryAnchor)seek(beats[film.entryBeat],false);});
+    });
+  }
   on(wrapper,'focusin',event=>{
     if(!drawn)return;
     // A newly focused action must be fully visible. Manual departure with existing
@@ -734,14 +820,22 @@ export function mountCinematicFilm({ element, film }) {
   });
   on(wrapper,'focusout',()=>schedule());
   on(window,'scroll',()=>{
-    rememberPosition();
+    const box=rememberPosition();
     if(!drawn&&!active&&!printing)pendingTarget=null;
+    // A jump can cross a whole film. Keep the first transition on either side
+    // and wake the scene as soon as it reaches its preparation margin.
+    if(box&&!active&&(prepared||drawn)&&!printing&&!pendingTarget&&!resumePosition&&!visible(preload,box)){
+      const side=box.bottom<=0?'after':'before';
+      if(wrapper.getAttribute('data-film-position')===side)return;
+    }
     state();
     if((drawn||prepared)&&synchronizeDeparture())try{pump();paint();copy();}catch{fail();}
-    schedule();
   },{passive:true});
   function cancelPrintReturn(){if(resumePosition){resumePosition=null;pendingTarget=null;}}
-  const userInput=()=>{activity++;traversalPending=false;cancelNavigation();cancelPrintReturn();cancelResizeReturn();rememberPosition(true);};
+  const userInput=()=>{
+    activity++;traversalPending=false;cancelNavigation();cancelPrintReturn();cancelResizeReturn();
+    if(!flow&&(active||readingPosition?.occupied))rememberPosition(true);
+  };
   on(window,'wheel',userInput,{passive:true});
   on(window,'pointerdown',userInput,{passive:true});
   on(window,'touchstart',userInput,{passive:true});

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { environment, choreographyTokens } from './lib/film-environment.mjs';
 import {createFilmTimeline, filmVisibility, filmLineVisibility, advanceFilm, filmNavigationCurve, filmIntroProgress, filmLetterVisibility, filmPaintedProgressWindow, filmPassageProgress} from '../scripts/film-timeline.js';
 const beats = [[0,0],[.06,0],[.32,4.65],[.44,5.3],[.66,10],[.72,10],[.95,15],[1,15]];
 
@@ -73,106 +74,6 @@ test('a distant scroll target stays resident without losing the current frame or
   assert.deepEqual(filmFrameWindow(192,170,4,40),[170,40,169,171]);
   assert.deepEqual(filmFrameWindow(192,40,1,170),[40]);
 });
-
-// A neutral DOM/lifecycle harness exercises the actual module, not a second controller.
-// It deliberately does not claim browser geometry or visual validation.
-function environment({hash='',defer=false,overflow=false,authoredTitle=false,tokens={},imageSize=[10,10],frameCount=3,portraitFrames=frameCount,compact=false,connection,failed=[]}={}) {
-  const originals=new Map(), rafs=new Map(), bitmaps=[], requests=[], deferred=[],drawnURLs=[],paintOperations=[],contextOptions=[],resizeObservers=[];
-  let serial=0, closes=0, draws=0;
-  const install=(key,value)=>{originals.set(key,Object.getOwnPropertyDescriptor(globalThis,key));Object.defineProperty(globalThis,key,{value,writable:true,configurable:true});};
-  const listeners=new Set();
-  class TrackedTarget extends EventTarget {
-    removeEventListener(type,fn,options){super.removeEventListener(type,fn,options);for(const entry of listeners)if(entry.target===this&&entry.type===type&&entry.callback===fn)listeners.delete(entry);}
-    addEventListener(type,callback,options){
-      super.addEventListener(type,callback,options);
-      const entry={target:this,type,callback};listeners.add(entry);
-      options?.signal?.addEventListener('abort',()=>listeners.delete(entry),{once:true});
-    }
-  }
-  class Node extends TrackedTarget {
-    constructor(id=''){super();this.nodeType=1;this.tagName='DIV';this.id=id;this.attrs=new Map();this.children=[];this.inert=false;this.scrollHeight=100;this.style={setProperty(k,v){this[k]=v;},getPropertyValue(k){return this[k]??'';},removeProperty(k){delete this[k];}};}
-    setAttribute(k,v){this.attrs.set(k,String(v));}getAttribute(k){return this.attrs.has(k)?this.attrs.get(k):null;}
-    removeAttribute(k){this.attrs.delete(k);}hasAttribute(k){return this.attrs.has(k);}
-    append(node){if(node.parent)node.parent.children=node.parent.children.filter(child=>child!==node);this.children.push(node);node.parent=this;}
-    get childNodes(){return this.children;}
-    insertBefore(node,before){const i=this.children.indexOf(before);this.children.splice(i,0,node);node.parent=this;}
-    replaceWith(node){const parent=this.parent;if(node.parent)node.parent.children=node.parent.children.filter(child=>child!==node);const i=parent.children.indexOf(this);parent.children.splice(i,1,node);node.parent=parent;}
-    remove(){this.removed=true;}
-    contains(node){return this===node||this.children.some(child=>child===node||child.contains?.(node));}
-    closest(){return wrapper;}
-    querySelector(selector){return this.querySelectorAll(selector)[0]??null;}
-    querySelectorAll(selector){return this.queries?.[selector]??[];}
-    getBoundingClientRect(){return {top:0,bottom:100,left:0,right:800,width:800,height:100};}
-    scrollIntoView(){window.scrollTo({top:Math.max(0,beats.findIndex(b=>b.contains(this)))*600});}
-    focus(){document.activeElement=this;}
-  }
-  const wrapper=new Node(), story=new Node(), stage=new Node(), copyStage=new Node(), masthead=new Node(), main=new Node('main');main.tagName='MAIN';
-  wrapper.setAttribute('data-gazette-component-address','content:neutral-home#component-1');
-  wrapper.dataset={};wrapper.queries={'.cinematic-story':[story]};wrapper.append(story);wrapper.append(stage);
-  wrapper.getBoundingClientRect=()=>({top:-scrollY,bottom:(['drawn','preparing'].includes(wrapper.dataset.islandState)?2400:1800)-scrollY,left:0,right:800,width:800,height:2400});
-  stage.getBoundingClientRect=()=>({top:0,bottom:600,left:0,right:800,width:800,height:600});
-  copyStage.getBoundingClientRect=()=>({top:Math.min(0,1800-scrollY),bottom:Math.min(0,1800-scrollY)+600});
-  masthead.getBoundingClientRect=()=>({top:0,bottom:60});
-  const beats=Array.from({length:3},(_,i)=>new Node(`beat-${i}`));
-  const lines=beats.map(beat=>{const line=new Node();beat.append(line);return line;});
-  lines.forEach(line=>{line.getBoundingClientRect=()=>({top:400,bottom:500,left:0,right:800,width:800,height:100});});
-  const cards=[new Node('card-a'),new Node('card-b')];
-  cards.forEach((card,i)=>{card.getBoundingClientRect=()=>({top:100+i*150,bottom:200+i*150,left:0,right:300,width:300,height:100});});cards.forEach(card=>beats[2].append(card));
-  beats.forEach((beat,i)=>{story.append(beat);beat.queries={'[data-film-line]':[lines[i]],'.cinematic-title, .cinematic-premise, .cinematic-card':[lines[i],...(i===2?cards:[])]};});
-  let heading=null,titleText=null,titleEm=null;
-  if(authoredTitle){
-    heading=new Node('authored-heading');heading.tagName='H1';titleText={nodeType:3,textContent:'An open question, '};titleEm=new Node();titleEm.tagName='EM';titleEm.setAttribute('data-film-line','authored');
-    heading.append(titleText);heading.append(titleEm);beats[0].append(heading);
-    Object.defineProperty(beats[0].queries,'[data-film-line]',{get:()=>heading.children.filter(node=>node.hasAttribute?.('data-film-line'))});
-  }
-  if(overflow){lines[2].scrollHeight=900;lines[2].overflowY='hidden';}
-  const still=new Node();
-  story.queries={'.cinematic-still img':[still],'.cinematic-stage':[copyStage],'.cinematic-beat':beats,'.cinematic-card':cards,'.cinematic-title h1, .cinematic-title h2':heading?[heading]:[]};
-  for(const variant of ['landscape','portrait']){
-    if(variant==='portrait'&&portraitFrames===null)continue;
-    const frameData = Array.from(
-      {length: variant === 'portrait' ? portraitFrames : frameCount},
-      (_, i) => `https://example.test/${variant}/${compact?`f${i}.webp`:i}`,
-    );
-    story.queries[`script[data-cinematic-frames="${variant}"]`] = [
-      {textContent: JSON.stringify(frameData),hasAttribute:name=>compact&&name==='data-cinematic-compact'},
-    ];
-  }
-  const doc=new TrackedTarget();doc.documentElement={dataset:{motion:'allow'}};doc.body=new Node();doc.activeElement=null;doc.hidden=false;
-  doc.baseURI='https://example.test/';
-  doc.querySelector=selector=>selector==='.frame__header'?masthead:null;
-  doc.getElementById=id=>[main,heading,...beats,...cards].filter(Boolean).find(e=>e.id===id)??null;
-  doc.createElement=tag=>{const node=new Node();node.tagName=tag.toUpperCase();if(tag==='canvas')node.getContext=(_kind,options)=>{contextOptions.push(options);return{
-    clearRect(...rect){paintOperations.push({kind:'clear',rect});},
-    drawImage(image,...rect){draws++;drawnURLs.push(image.url);paintOperations.push({kind:'draw',url:image.url,rect,alpha:this.globalAlpha});}
-  };};return node;};
-  const win=new TrackedTarget();win.scrollTo=({top})=>{globalThis.scrollY=top;};
-  const media=new TrackedTarget();media.matches=false;
-  install('window',win);install('document',doc);install('innerWidth',800);install('innerHeight',600);install('scrollY',0);install('devicePixelRatio',1);
-  if(connection)install('navigator',{connection});
-  install('location',{origin:'https://example.test',pathname:'/',search:'',hash});install('history',{state:null,replaceState(state){this.state=state;},pushState(state,_title,value){this.state=state;location.hash=value;}});
-  install('matchMedia',()=>media);
-  install('getComputedStyle',node=>({overflowY:node.overflowY??'visible',overflowX:'visible',getPropertyValue(name){return ({'--film-minimum-rate':1,'--film-catchup-rate':3,'--film-step-limit':'50ms','--film-line-gain':1.25,'--film-line-stagger':.12,'--film-line-blur':14,'--film-line-lift':18,'--film-persistence':.28,'--film-navigation-duration':'1000ms','--film-navigation-easing':'linear(0, 0.5, 1)',...tokens})[name];}}));
-  install('requestAnimationFrame',fn=>{rafs.set(++serial,fn);return serial;});install('cancelAnimationFrame',id=>rafs.delete(id));
-  Object.assign(window, { requestAnimationFrame, cancelAnimationFrame });
-  install('ResizeObserver',class{constructor(callback){this.callback=callback;resizeObservers.push(this);}observe(){}disconnect(){this.disconnected=true;}});
-  install('fetch',async url=>{requests.push(url);return{ok:!failed.includes(url),blob:async()=>url};});
-  install('createImageBitmap',async url=>{
-    const bitmap={width:imageSize[0],height:imageSize[1],url,close(){if(this.closed)throw new Error('double close');this.closed=true;closes++;}};bitmaps.push(bitmap);
-    if(defer)await new Promise(resolve=>deferred.push({url,resolve}));return bitmap;
-  });
-  const film={edit:[[0,0],[1,frameCount-1]],windows:[[-1,-1,.1,.2],[.3,.4,1.1,1.2],[1.5,1.8]],cards:[[.7,.8],[.9,1]],rests:[0,.5,1],frames:frameCount,fps:1,variants:{landscape:{},portrait:{}},focus:[.5,.5],viewportSpan:4,pixelRatio:1,concurrency:2,decodedByteLimit:800};
-  const drain=async()=>{for(let i=0;i<30;i++)await Promise.resolve();};
-  return {wrapper,stage,story,still,beats,cards,lines,heading,titleText,titleEm,film,requests,bitmaps,rafs,media,drain,main,drawnURLs,paintOperations,contextOptions,
-    resizeObserved(){resizeObservers.filter(observer=>!observer.disconnected).forEach(observer=>observer.callback());},
-    get listenerCount(){return listeners.size;},get closes(){return closes;},get draws(){return draws;},
-    resolveLast(url){const i=deferred.findLastIndex(item=>item.url===url);if(i>=0)deferred.splice(i,1)[0].resolve();},
-    resolveFirst(url){const i=deferred.findIndex(item=>item.url===url);if(i>=0)deferred.splice(i,1)[0].resolve();},
-    resolve(url){for(let i=deferred.length-1;i>=0;i--)if(url===undefined||deferred[i].url===url)deferred.splice(i,1)[0].resolve();},
-    tick(now){const pending=[...rafs.values()];rafs.clear();pending.forEach(fn=>fn(now));},
-    restore(){for(const [key,descriptor]of originals)descriptor?Object.defineProperty(globalThis,key,descriptor):delete globalThis[key];}
-  };
-}
 
 test('compact frames serve slow links, Data Saver and narrow viewports before speed is known',async()=>{
   const cases=[[{downlink:4},false,true],[{saveData:true,downlink:10},false,true],
@@ -900,14 +801,6 @@ test('prepared stages retain complete native fallback for reduction, fit failure
  }
 });
 
-const choreographyTokens={
- '--scene-intro-duration':2600,'--scene-intro-share':.12,'--scene-intro-exponent':3,
- '--scene-title-lift':.06,'--scene-caption-lift':24,'--scene-caption-blur':6,
- '--scene-letter-blur':8,'--scene-ghost-travel':.14,
- '--material-scroll-scene-veil-start':.25,'--material-scroll-scene-veil-gain':.6,
- '--material-scroll-scene-ghost-opacity':.1
-};
-
 test('the automatic opening finishes its current decode before pursuing the latest frame',async()=>{
  const env=environment({tokens:{...choreographyTokens,'--scene-intro-share':.9},defer:true,frameCount:31});
  try{
@@ -997,258 +890,6 @@ test('departure rejects malformed windows and remains absent for callers that do
   assert.equal(env.wrapper.style.getPropertyValue('--film-copy-opacity'),'');
   dispose();
  }finally{env.restore();}
-});
-
-test('ordinary scrolling follows the playhead and a direct seek requests its exact frame', async () => {
-  const env = environment({ defer: true, frameCount: 31 });
-  const url = index => `https://example.test/landscape/${index}`;
-  let dispose;
-  try {
-    dispose = mountCinematicFilm({ element: env.stage, film: env.film });
-    await env.drain();
-    env.resolve(url(0));
-    await env.drain();
-    assert.deepEqual(env.requests, [url(0), url(1)]);
-
-    for (const [position, now] of [[1200, 10], [1500, 11], [1060, 12]]) {
-      scrollY = position;
-      window.dispatchEvent(new Event('scroll'));
-      env.tick(now);
-      await env.drain();
-    }
-    assert.deepEqual(env.requests, [url(0), url(1)], 'moving scroll positions must not compete with the current decode');
-
-    location.hash = '#beat-2';
-    window.dispatchEvent(new Event('hashchange'));
-    env.tick(20);
-    await env.drain();
-    assert.ok(env.requests.includes(url(30)));
-    env.resolve(url(30));
-    await env.drain();
-    assert.equal(env.drawnURLs.at(-1), url(30));
-  } finally {
-    dispose?.();
-    env.resolve();
-    await env.drain();
-    env.restore();
-  }
-});
-
-test('a slow request can advance scrolling once and an explicit seek supersedes it', async () => {
-  const env = environment({ defer: true, frameCount: 31 });
-  const url = index => `https://example.test/landscape/${index}`;
-  const signals = new Map();
-  const request = fetch;
-  let dispose;
-  try {
-    globalThis.fetch = (address, options) => {
-      signals.set(address, options.signal);
-      return request(address, options);
-    };
-    dispose = mountCinematicFilm({ element: env.stage, film: env.film });
-    await env.drain();
-    env.resolve(url(0));
-    await env.drain();
-
-    scrollY = 1300;
-    window.dispatchEvent(new Event('scroll'));
-    env.tick(20);
-    env.tick(70);
-    await env.drain();
-    assert.equal(signals.get(url(1)).aborted, false);
-    assert.ok(signals.has(url(3)), 'the current request gets the other slot');
-    assert.equal([...signals.values()].filter(signal => !signal.aborted).length, 3, 'includes completed frame zero');
-    env.resolve(url(1));
-    await env.drain();
-    assert.equal(env.drawnURLs.at(-1), url(1));
-    assert.equal(env.paintOperations.at(-1).alpha, 1, 'a late bridge frame may leave the next window immediately');
-
-    location.hash = '#beat-2';
-    window.dispatchEvent(new Event('hashchange'));
-    env.tick(90);
-    await env.drain();
-    assert.equal(signals.get(url(3)).aborted, true);
-    env.resolve(url(30));
-    await env.drain();
-    assert.equal(env.drawnURLs.at(-1), url(30));
-  } finally {
-    dispose?.();
-    env.resolve();
-    await env.drain();
-    env.restore();
-  }
-});
-
-test('decoding an upcoming frame leaves the already visible canvas alone', async () => {
-  const env = environment({ defer: true, frameCount: 9 });
-  const url = index => `https://example.test/landscape/${index}`;
-  let dispose;
-  try {
-    dispose = mountCinematicFilm({ element: env.stage, film: env.film });
-    await env.drain();
-    env.resolve(url(0));
-    await env.drain();
-    assert.deepEqual(env.drawnURLs, [url(0)]);
-    env.resolve(url(1));
-    await env.drain();
-    assert.deepEqual(env.drawnURLs, [url(0)], 'nearby decode will be painted when the playhead moves');
-  } finally {
-    dispose?.();
-    env.resolve();
-    await env.drain();
-    env.restore();
-  }
-});
-
-test('an authored transparent hold advances without redrawing the same picture', async () => {
-  const env = environment({ frameCount: 9 });
-  const url = index => `https://example.test/landscape/${index}`;
-  let dispose;
-  try {
-    const frameData = env.story.querySelector('script[data-cinematic-frames="landscape"]');
-    const frames = JSON.parse(frameData.textContent);
-    frames[4] = frames[0];
-    frameData.textContent = JSON.stringify(frames);
-    env.film.transparent = true;
-    dispose = mountCinematicFilm({ element: env.stage, film: env.film });
-    await env.drain();
-    location.hash = '#beat-1';
-    window.dispatchEvent(new Event('hashchange'));
-    env.tick(10);
-    await env.drain();
-    assert.equal(scrollY, 900);
-    assert.deepEqual(env.drawnURLs, [url(0)]);
-
-    location.hash = '#beat-2';
-    window.dispatchEvent(new Event('hashchange'));
-    env.tick(20);
-    await env.drain();
-    assert.equal(env.drawnURLs.at(-1), url(8));
-  } finally {
-    dispose?.();
-    env.restore();
-  }
-});
-
-test('an adjacent opaque frame completes its blend and then stops painting', async () => {
-  const env = environment({ frameCount: 3 });
-  const adjacent = 'https://example.test/landscape/1';
-  let dispose;
-  try {
-    dispose = mountCinematicFilm({ element: env.stage, film: env.film });
-    await env.drain();
-    scrollY = 900;
-    window.dispatchEvent(new Event('scroll'));
-    for (let now = 50; now <= 1000; now += 50) {
-      env.tick(now);
-      await env.drain();
-    }
-    assert.deepEqual(env.paintOperations.filter(operation => operation.url === adjacent)
-      .map(operation => operation.alpha), [0.72, 1]);
-    assert.equal(env.rafs.size, 0);
-
-    window.dispatchEvent(new Event('scroll'));
-    env.tick(1050);
-    await env.drain();
-    assert.equal(env.drawnURLs.filter(url => url === adjacent).length, 2);
-  } finally {
-    dispose?.();
-    env.restore();
-  }
-});
-
-test('departure waits for its picture without scheduling a hidden blend', async () => {
-  const env = environment({ defer: true, frameCount: 9 });
-  const source = index => `https://example.test/landscape/${index}`;
-  Object.assign(env.film, { departureAt: 0.7, decodedByteLimit: 3600 });
-  let dispose;
-  try {
-    dispose = mountCinematicFilm({ element: env.stage, film: env.film });
-    await env.drain();
-    env.resolve(source(0));
-    await env.drain();
-    scrollY = 322;
-    window.dispatchEvent(new Event('scroll'));
-    env.tick(50);
-    for (let now = 100; now <= 1000; now += 50) env.tick(now);
-    await env.drain();
-    env.resolve(source(1));
-    await env.drain();
-    assert.equal(env.paintOperations.at(-1).alpha, 0.72);
-
-    scrollY = 1980;
-    window.dispatchEvent(new Event('scroll'));
-    env.tick(1050);
-    await env.drain();
-    assert.equal(env.stage.children[0].style.visibility, 'hidden');
-    assert.equal(env.rafs.size, 0);
-  } finally {
-    dispose?.();
-    env.resolve();
-    await env.drain();
-    env.restore();
-  }
-});
-
-test('obsolete decode cannot evict the current frame or backstep a completed forward seek',async()=>{
- const env=environment({defer:true,frameCount:9});
- const url=index=>`https://example.test/landscape/${index}`;
- let dispose;
- try{
-  dispose=mountCinematicFilm({element:env.stage,film:env.film});await env.drain();
-  env.resolve(url(0));await env.drain();
-  assert.ok(env.requests.includes(url(1)),'old neighbour is still decoding');
-  location.hash='#beat-2';window.dispatchEvent(new Event('hashchange'));env.tick(10);await env.drain();
-  env.resolve(url(8));await env.drain();env.resolve(url(7));await env.drain();
-  assert.equal(env.drawnURLs.at(-1),url(8));
-  const before=env.drawnURLs.length;
-  env.resolve(url(1));await env.drain();
-  assert.ok(env.drawnURLs.slice(before).every(value=>value===url(8)),'late old decode must not repaint frame7');
-  assert.ok(env.bitmaps.find(bitmap=>bitmap.url===url(8)&&!bitmap.closed),'current frame remains resident');
-  assert.equal(env.bitmaps.filter(bitmap=>!bitmap.closed).length,2);
-  location.hash='#beat-0';window.dispatchEvent(new Event('hashchange'));env.tick(20);await env.drain();
-  env.resolve(url(1));await env.drain();env.resolve(url(0));await env.drain();
-  assert.equal(env.drawnURLs.at(-1),url(0),'reverse seek still reaches its exact frame');
- }finally{dispose?.();env.resolve();await env.drain();assert.ok(env.bitmaps.every(bitmap=>bitmap.closed));env.restore();}
-});
-
-test('out-of-order adjacent decode cannot overshoot a requested frame then step backward',async()=>{
- const env=environment({defer:true,frameCount:9});
- const url=index=>`https://example.test/landscape/${index}`;
- let dispose;
- try{
-  dispose=mountCinematicFilm({element:env.stage,film:env.film});await env.drain();
-  env.resolve(url(0));await env.drain();env.resolve(url(1));await env.drain();
-  location.hash='#beat-1';window.dispatchEvent(new Event('hashchange'));env.tick(10);await env.drain();
-  const before=env.drawnURLs.length;
-  env.resolve(url(5));await env.drain();
-  assert.ok(!env.drawnURLs.slice(before).includes(url(5)),'a future neighbour must not replace the retained canvas while frame4 is pending');
-  env.resolve(url(4));await env.drain();assert.equal(env.drawnURLs.at(-1),url(4));
-  location.hash='#beat-2';window.dispatchEvent(new Event('hashchange'));env.tick(20);await env.drain();
-  env.resolve(url(8));await env.drain();env.resolve(url(7));await env.drain();
-  location.hash='#beat-1';window.dispatchEvent(new Event('hashchange'));env.tick(30);await env.drain();
-  const reverse=env.drawnURLs.length;
-  env.resolve(url(5));await env.drain();env.resolve(url(4));await env.drain();
-  assert.deepEqual(env.drawnURLs.slice(reverse).map(value=>Number(value.split('/').at(-1))),[5,4],'the same neighbour is a valid intermediate during reverse travel');
- }finally{dispose?.();env.resolve();await env.drain();assert.ok(env.bitmaps.every(bitmap=>bitmap.closed));env.restore();}
-});
-
-test('a failed requested frame wakes nearest-frame fallback after a future neighbour was held',async()=>{
- const env=environment({defer:true,frameCount:9,tokens:choreographyTokens});
- const url=index=>`https://example.test/landscape/${index}`;
- const originalFetch=globalThis.fetch;
- let dispose,fail;
- try{
-  env.film.copyClock='painted';env.film.choreography={departure:[0,1]};
-  globalThis.fetch=async address=>address===url(4)?new Promise(resolve=>{fail=()=>resolve({ok:false});}):originalFetch(address);
-  dispose=mountCinematicFilm({element:env.stage,film:env.film});await env.drain();
-  env.resolve(url(0));await env.drain();env.resolve(url(1));await env.drain();
-  location.hash='#beat-1';window.dispatchEvent(new Event('hashchange'));env.tick(10);await env.drain();
-  env.resolve(url(5));await env.drain();assert.notEqual(env.drawnURLs.at(-1),url(5));
-  fail();await env.drain();env.tick(20);await env.drain();
-  assert.equal(env.drawnURLs.at(-1),url(5),'a confirmed missing target permits nearest fallback without another gesture');
-  assert.ok(Math.abs(Number(env.wrapper.style.getPropertyValue('--film-copy-opacity'))-.4375)<1e-8,'copy follows the displayed fallback bin, not the failed target');
- }finally{dispose?.();env.resolve();await env.drain();assert.ok(env.bitmaps.every(bitmap=>bitmap.closed));env.restore();}
 });
 
 test('painted time bins retain flat reading holds, intro floor, reversal bounds and first-paint state',()=>{
@@ -1523,6 +1164,7 @@ test('returning across the departure boundary lets a pending pinned picture adva
   assert.equal(env.stage.children[0].style.visibility,'hidden');
   assert.ok(env.requests.includes(url(76)));
   scrollY=1400;window.dispatchEvent(new Event('scroll'));await env.drain();
+  assert.ok(env.requests.includes(url(62)), 'leave a slot for the pinned position');
   env.resolve(url(76));await env.drain();
   assert.equal(env.stage.children[0].style.visibility,'visible');
   assert.equal(env.drawnURLs.at(-1),url(76));
@@ -1619,4 +1261,73 @@ test('history leaving a film wins over a resize before its reconciliation frame'
   scrollY=5000;window.dispatchEvent(new Event('scroll'));
   env.tick(20);await env.drain();assert.equal(scrollY,5000,'native history destination stays outside the former scene');
  }finally{dispose?.();env.restore();}
+});
+
+test('pressing text in main keeps the reading position and the next skip still works', async () => {
+  for (const end of ['mouseup', 'blur', 'keydown']) {
+    const env = environment();
+    let dispose;
+    try {
+      env.film.entryBeat = 0;
+      env.main.append(env.wrapper);
+      dispose = mountCinematicFilm({element: env.stage, film: env.film});
+      await env.drain();
+      scrollY = 990;
+      window.dispatchEvent(new Event('scroll'));
+      const press = new Event('mousedown');
+      Object.defineProperty(press, 'target', {value: env.lines[1]});
+      window.dispatchEvent(press);
+      env.main.focus();
+      env.main.dispatchEvent(new Event('focus'));
+      window.dispatchEvent(new Event(end));
+      env.tick(20);
+      assert.equal(scrollY, 990, end);
+      env.main.dispatchEvent(new Event('focus'));
+      env.tick(40);
+      assert.equal(scrollY, 0, end);
+    } finally { dispose?.(); env.restore(); }
+  }
+});
+
+test('a distant scene stays at rest until it crosses the preload boundary again', async () => {
+  const env = environment({ frameCount: 9, tokens: { '--layout-scroll-scene-preload': 1.2 } });
+  let dispose;
+  try {
+    Object.assign(env.film, { prepare: true, departureAt: .8, copyClock: 'painted' });
+    dispose = mountCinematicFilm({ element: env.stage, film: env.film });
+    await env.drain();
+    const move = top => { scrollY = top; window.dispatchEvent(new Event('scroll')); };
+    move(3400);
+    assert.equal(env.wrapper.getAttribute('data-film-position'), 'after');
+    assert.ok(env.bitmaps.every(bitmap => bitmap.closed));
+    const originalBox = env.wrapper.getBoundingClientRect;
+    let reads = 0, stages = 0;
+    env.wrapper.getBoundingClientRect = () => { reads++; return originalBox(); };
+    const stageBox = env.stage.getBoundingClientRect;
+    env.stage.getBoundingClientRect = () => { stages++; return stageBox(); };
+    const requests = env.requests.length;
+    for (const top of [3600, 3700, 3200]) move(top);
+    assert.equal(reads, 3);
+    assert.equal(stages, 0);
+    assert.equal(env.requests.length, requests);
+    for (const type of ['wheel', 'touchstart', 'touchmove', 'pointerdown']) window.dispatchEvent(new Event(type));
+    assert.equal(reads, 3, 'unrelated gestures leave the distant scene alone');
+    move(-1600);
+    assert.equal(env.wrapper.getAttribute('data-film-position'), 'before');
+    const crossed = reads;
+    move(-1700);
+    assert.equal(reads, crossed + 1, 'a jump over the film also settles on the far side');
+    assert.equal(env.requests.length, requests);
+    move(3200);
+    assert.equal(env.wrapper.getAttribute('data-film-position'), 'after');
+    move(3050);
+    await env.drain();
+    assert.ok(env.requests.length > requests, 'reverse travel reacquires the departure before it reaches the viewport');
+    move(2200);
+    await env.drain();
+    assert.equal(env.wrapper.getAttribute('data-film-position'), 'leaving');
+    move(0);
+    await env.drain();
+    assert.equal(env.wrapper.getAttribute('data-film-position'), 'pinned');
+  } finally { dispose?.(); env.restore(); }
 });

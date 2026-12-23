@@ -74,6 +74,9 @@ export function mountVideoReveal({ element, wrapper, signal, source, titles = []
   const animation = createFrameLoop(draw, { window, eligible: () => active && ready && point });
   const cancelFrame = animation.cancel;
   function clear() {
+    // Only clear() retires the point and its last paint. A late playing
+    // event can still start the video after a pending play was cancelled.
+    if (!point && !ready && attempt === null && releaseTimer === null && video?.paused !== false) return;
     clearTimeout(releaseTimer); releaseTimer = null;
     point = null; mask?.reset(); cancelFrame();
     if (context) context.clearRect(0, 0, canvas.width, canvas.height);

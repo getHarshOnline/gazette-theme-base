@@ -57,18 +57,22 @@ export function mountDepthCarousel({ root, list, cards, controls, keyboardTarget
   function paint() {
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
+    // Read the whole row before writing any card styles. An open result can
+    // change the spacing, so each paint uses the current measurements.
+    const middle = list.scrollLeft + list.clientWidth / 2, still = reduced();
+    const geometry = entries.map(entry => ({ left: entry.offsetLeft, width: entry.offsetWidth }));
     let nearest = selected, gap = Infinity;
-    entries.forEach((entry, index) => {
-      const delta = center(index) - list.scrollLeft;
-      const distance = delta / Math.max(1, entry.offsetWidth);
-      const pose = depthPose(distance, parameters);
+    geometry.forEach(({ left, width }, index) => {
+      const delta = left + width / 2 - middle;
+      const distance = delta / Math.max(1, width);
+      const pose = still ? null : depthPose(distance, parameters);
       cards[index].style.setProperty('--depth-distance', String(Math.abs(distance)));
-      cards[index].style.transform = reduced() ? '' :
-        `translateZ(${pose.depth * entry.offsetWidth}px) rotateY(${pose.turn}deg) scale(${pose.scale})`;
-      entry.style.zIndex = String(cards.length - Math.min(cards.length - 1, Math.round(Math.abs(distance))));
+      cards[index].style.transform = still ? '' :
+        `translateZ(${pose.depth * width}px) rotateY(${pose.turn}deg) scale(${pose.scale})`;
+      entries[index].style.zIndex = String(cards.length - Math.min(cards.length - 1, Math.round(Math.abs(distance))));
       if (Math.abs(delta) < gap) { gap = Math.abs(delta); nearest = index; }
     });
-    mark(nearest);
+    if (nearest !== selected) mark(nearest);
   }
   const schedule = () => { if (!frame) frame = requestAnimationFrame(paint); };
   // Only the carousel stage leaves the reading grid. Measure the visible page
@@ -93,9 +97,10 @@ export function mountDepthCarousel({ root, list, cards, controls, keyboardTarget
     }
     mark(index);
     if (scroll) {
-      list.scrollTo({ left: center(selected), behavior: instant || reduced() ? 'instant' : 'smooth' });
+      const left = center(selected);
+      list.scrollTo({ left, behavior: instant || reduced() ? 'instant' : 'smooth' });
       // Travel that has already arrived leaves nothing pending for a later scroll to honour.
-      if (Math.abs(list.scrollLeft - center(selected)) <= 1) clearTarget();
+      if (Math.abs(list.scrollLeft - left) <= 1) clearTarget();
     }
     schedule();
   }
